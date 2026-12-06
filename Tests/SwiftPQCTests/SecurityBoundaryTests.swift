@@ -224,6 +224,17 @@ final class SecurityBoundaryTests: XCTestCase {
         }
     }
 
+    func testSecureZeroIgnoresNonPositiveByteCounts() {
+        let guardByte: UInt8 = 0xA5
+        var buffer = [UInt8](repeating: guardByte, count: 16)
+        for byteCount in [0, -1, -8, Int.min] {
+            buffer.withUnsafeMutableBytes { raw in
+                ConstantTime.secureZero(raw.baseAddress!, byteCount: byteCount)
+            }
+            XCTAssertTrue(buffer.allSatisfy { $0 == guardByte }, "byteCount \(byteCount)")
+        }
+    }
+
     func testWipeHelpersZeroTheirTargets() {
         var ints: [Int] = [1, -2, Int.max, Int.min]
         ConstantTime.wipe(&ints)

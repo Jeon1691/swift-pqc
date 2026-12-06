@@ -116,9 +116,9 @@ jobs:
         run: ./scripts/check-repeatable-build.sh
       - name: Verify wipe stores survive optimization (optnone secureZero, Linux)
         run: |
-          # The swift:6.0-noble image ships without python3.
+          # The swift:6.0-noble image ships without python3; the script needs only the stdlib.
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends python3 > /dev/null
+          apt-get install -y -qq --no-install-recommends python3-minimal > /dev/null
           python3 scripts/check-wipe-barrier.py
       - name: Verify Release consumer ELF hardening (PIE, NX stack, RELRO)
         run: |

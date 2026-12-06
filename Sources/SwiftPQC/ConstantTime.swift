@@ -98,24 +98,25 @@ enum ConstantTime {
         }
     }
 
-    /// Width of the stores used by `secureZero` for the bulk of a buffer.
-    private static let secureZeroWordSize = MemoryLayout<UInt64>.size
-
     /// Writes zeros over `byteCount` bytes at `base`; every wipe funnels through here.
     ///
     /// Pure Swift has no `volatile` store or `memset_s`, and an empty "barrier" function is
     /// removed by whole-module optimization (it was absent from optimized binaries). Instead
     /// this function is excluded from optimization: `@_optimize(none)` makes the compiler emit
-    /// the stores as written and mark the function `optnone noinline` in LLVM IR, so neither the
-    /// SIL nor the LLVM optimizer can infer it is side-effect free and delete the call or its
-    /// stores in callers. `scripts/check-wipe-barrier.py` verifies this in CI.
+    /// the stores as written and mark the function `optnone noinline` in LLVM IR, which keeps the
+    /// optimizer from treating the call or its stores as dead. This is observed behavior of the
+    /// toolchains CI runs, not a language guarantee: `scripts/check-wipe-barrier.py` verifies it
+    /// in `-O` and `-Osize` IR on every CI run. A negative `byteCount` writes nothing.
     @inline(never)
     @_optimize(none)
     static func secureZero(_ base: UnsafeMutableRawPointer, byteCount: Int) {
+        // Width of the stores used for the bulk of the buffer; a local so the optnone body
+        // does not call a static accessor on every iteration.
+        let wordSize = MemoryLayout<UInt64>.size
         var offset = 0
-        while byteCount - offset >= secureZeroWordSize {
+        while byteCount - offset >= wordSize {
             base.storeBytes(of: UInt64(0), toByteOffset: offset, as: UInt64.self)
-            offset += secureZeroWordSize
+            offset += wordSize
         }
         while offset < byteCount {
             base.storeBytes(of: UInt8(0), toByteOffset: offset, as: UInt8.self)

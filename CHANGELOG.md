@@ -26,8 +26,10 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   x86_64 builds), so it gave no protection against dead-store elimination.
 
 ### Added
-- `scripts/check-wipe-barrier.py` (macOS and Linux CI): fails if `secureZero`
-  loses `optnone`/`noinline`, stops writing memory, or any `wipe` stops calling it.
+- `scripts/check-wipe-barrier.py` (macOS and Linux CI, `-O` and `-Osize`): fails if
+  `secureZero` loses `optnone`/`noinline` or stops storing through its buffer
+  pointer, or if any `wipe` or the `SecretBox`/`SHA3`/`XOFimpl` deinit stops
+  reaching it. It mutates the IR first to prove each of these checks can fail.
 - `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic
   against the FIPS 203 / FIPS 204 reference formulations (exhaustive for
   `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,
