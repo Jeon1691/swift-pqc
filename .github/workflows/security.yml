@@ -30,6 +30,8 @@ jobs:
         run: python3 scripts/check-source-headers.py
       - name: Check zero dependencies and forbidden imports
         run: python3 scripts/check-no-deps.py
+      - name: Verify wipe stores survive optimization (optnone secureZero, macOS)
+        run: python3 scripts/check-wipe-barrier.py
       - name: Verify ACVP vector manifest SHA-256 digests
         run: |
           python3 - << 'EOF'
@@ -112,6 +114,12 @@ jobs:
           fetch-depth: 0
       - name: Verify bit-for-bit repeatable SwiftPQC build
         run: ./scripts/check-repeatable-build.sh
+      - name: Verify wipe stores survive optimization (optnone secureZero, Linux)
+        run: |
+          # The swift:6.0-noble image ships without python3; the script needs only the stdlib.
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3-minimal > /dev/null
+          python3 scripts/check-wipe-barrier.py
       - name: Verify Release consumer ELF hardening (PIE, NX stack, RELRO)
         run: |
           cd Examples/SwiftPQCConsumer
