@@ -47,3 +47,25 @@ jobs:
         run: swift build --target SwiftPQC -Xswiftc -swift-version -Xswiftc 6
       - name: Run full Release verification suite
         run: swift test -c release
+
+  fuzz:
+    name: libFuzzer untrusted-input fuzzing (Linux)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.0-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build SwiftPQCFuzz with libFuzzer
+        working-directory: Fuzz
+        run: |
+          swift build -c release \
+            -Xswiftc -sanitize=fuzzer \
+            -Xswiftc -parse-as-library
+      - name: Run libFuzzer against synthetic seed corpus
+        working-directory: Fuzz
+        run: |
+          mkdir -p corpus
+          .build/release/SwiftPQCFuzz -max_total_time=30 -max_len=8192 corpus seeds
