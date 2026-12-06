@@ -50,6 +50,14 @@ jobs:
           xcodebuild -version
       - name: Build with strict concurrency
         run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      - name: Install OpenSSL 3.5+ for interoperability tests
+        run: |
+          brew install openssl@3
+          OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
+          "$OPENSSL_BIN" version
+          echo "SWIFTPQC_OPENSSL_BIN=$OPENSSL_BIN" >> "$GITHUB_ENV"
+          # A missing OpenSSL 3.5+ must fail this job instead of silently skipping interop tests.
+          echo "SWIFTPQC_REQUIRE_INTEROP=1" >> "$GITHUB_ENV"
       - name: Run tests (Release)
         run: swift test -c release
       - name: Run tests (Debug)
@@ -58,6 +66,32 @@ jobs:
         run: |
           cd Examples/SwiftPQCConsumer
           swift run -c release
+
+  # Apple CryptoKit ML-KEM/ML-DSA needs a macOS 26 runtime. This job runs on the macos-26 runner
+  # image and fails (instead of skipping) if the CryptoKit or OpenSSL interop tests cannot run.
+  macos-26-interop:
+    name: macOS 26 (CryptoKit + OpenSSL interoperability)
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      SWIFTPQC_REQUIRE_INTEROP: "1"
+      SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain info
+        run: |
+          sw_vers
+          swift --version
+      - name: Install OpenSSL 3.5+
+        run: |
+          brew install openssl@3
+          OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
+          "$OPENSSL_BIN" version
+          echo "SWIFTPQC_OPENSSL_BIN=$OPENSSL_BIN" >> "$GITHUB_ENV"
+      - name: Run interoperability tests
+        run: swift test --filter InteropTests
 
   ios-simulator:
     name: iOS Simulator (xcodebuild)
@@ -87,10 +121,23 @@ jobs:
           xcodebuild test -scheme SwiftPQC -destination "platform=iOS Simulator,id=$SIM_ID"
 
   linux:
-    name: Linux (Swift 6.0 container)
+    name: Linux (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Swift 6.0 container
+            image: swift:6.0-noble@sha256:646507d024af87c2539365aefdcf55ec045ea8b3dc53d05d468fe1908fe7f7c3
+            strict: true
+          # Oldest toolchain exercising the swift-tools-version 5.9 manifest floor. Strict
+          # concurrency flags are not applied: SwiftPM-generated resource_bundle_accessor.swift
+          # fails them on Swift 5.10; they are validated on Swift 6.0 above.
+          - name: Swift 5.10 container (tools-version floor)
+            image: swift:5.10-noble@sha256:d5e7296689f5b2930e90b9e39c5ee5432c300d3167b9a1a8d7df054d8cdde0f1
+            strict: false
     container:
-      image: swift:6.0-noble
+      image: ${{ matrix.image }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,7 +146,11 @@ jobs:
       - name: Toolchain info
         run: swift --version
       - name: Build with strict concurrency
+        if: matrix.strict
         run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      - name: Build (tools-version floor)
+        if: ${{ !matrix.strict }}
+        run: swift build --only-use-versions-from-resolved-file
       - name: Run tests (Release)
         run: swift test -c release
       - name: Consumer SwiftPM smoke test
