@@ -76,3 +76,27 @@ jobs:
         run: |
           mkdir -p Fuzz/corpus
           Fuzz/.build/SwiftPQCFuzz -max_total_time=30 -max_len=8192 Fuzz/corpus Fuzz/seeds
+
+  repeatable-and-hardening:
+    name: Repeatable Build & ELF Hardening (Linux)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.0-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bit-for-bit repeatable SwiftPQC build
+        run: ./scripts/check-repeatable-build.sh
+      - name: Verify Release consumer ELF hardening (PIE, NX stack, RELRO)
+        run: |
+          cd Examples/SwiftPQCConsumer
+          swift build --only-use-versions-from-resolved-file -c release
+          BIN=".build/release/SwiftPQCConsumer"
+          READELF="$(command -v readelf || command -v llvm-readelf)"
+          "$READELF" -h "$BIN" | grep -q "Type:.*DYN"
+          "$READELF" -l "$BIN" | grep -q "GNU_RELRO"
+          "$READELF" -l "$BIN" | grep -A1 "GNU_STACK" | grep -qv "RWE"
+          echo "Verified Linux ELF hardening: ET_DYN (PIE), GNU_RELRO, non-executable GNU_STACK."

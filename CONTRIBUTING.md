@@ -39,9 +39,15 @@ Run the full local verification suite from the repository root:
 ```sh
 python3 scripts/check-source-headers.py
 python3 scripts/check-no-deps.py
-swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+swift format lint --strict --configuration .swift-format \
+  Sources/SwiftPQC/*.swift \
+  Tests/SwiftPQCTests/*.swift \
+  Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift \
+  Examples/SwiftPQCConsumer/Sources/SwiftPQCConsumer/main.swift
+swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 swift test -c release
 swift test
+./scripts/check-repeatable-build.sh
 (cd Examples/SwiftPQCConsumer && swift run -c release)
 ```
 
@@ -53,6 +59,21 @@ xcodebuild test -scheme SwiftPQC -destination 'platform=iOS Simulator,name=iPhon
 
 See [docs/testing.md](docs/testing.md) for NIST ACVP vector regeneration,
 Apple CryptoKit interoperability, and OpenSSL 3.5+ cross-verification.
+
+## Coding Standards
+
+First-party Swift code follows the [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/)
+and the repository [`.swift-format`](.swift-format) configuration (4-space
+indentation, 120-character line limit, `NeverUseForceTry`, `DoNotUseSemicolons`,
+`AlwaysUseLowerCamelCase`). Vendored MIT upstream files under
+`Sources/SwiftPQC/Upstream/` preserve original upstream formatting to keep
+audit diffs minimal.
+
+Formatting and style compliance are enforced automatically on every pull request
+and push to `main` via `swift format lint --strict --configuration .swift-format`
+in `.github/workflows/ci.yml`, alongside `-warnings-as-errors`,
+`scripts/check-source-headers.py`, `scripts/check-no-deps.py`, CodeQL, and
+SonarQube Cloud.
 
 ## Requirements for Accepted Changes
 

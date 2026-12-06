@@ -39,8 +39,8 @@ final class OpenSSLInteropTests: XCTestCase {
 
     private func isOpenSSL35OrNewer(at path: String) -> Bool {
         guard FileManager.default.isExecutableFile(atPath: path),
-              let (status, output) = try? runProcess(path, args: ["version"]),
-              status == 0
+            let (status, output) = try? runProcess(path, args: ["version"]),
+            status == 0
         else {
             return false
         }
@@ -81,7 +81,8 @@ final class OpenSSLInteropTests: XCTestCase {
             throw XCTSkip("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
         }
 
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("swiftpqc-openssl-kem-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "swiftpqc-openssl-kem-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
@@ -92,7 +93,9 @@ final class OpenSSLInteropTests: XCTestCase {
         let ssFromOssl = tmpDir.appendingPathComponent("ss_ossl.bin").path
 
         XCTAssertEqual(try runProcess(openssl, args: ["genpkey", "-algorithm", "ML-KEM-768", "-out", osslPriv]).0, 0)
-        XCTAssertEqual(try runProcess(openssl, args: ["pkey", "-in", osslPriv, "-pubout", "-outform", "DER", "-out", osslPubDer]).0, 0)
+        XCTAssertEqual(
+            try runProcess(openssl, args: ["pkey", "-in", osslPriv, "-pubout", "-outform", "DER", "-out", osslPubDer])
+                .0, 0)
 
         let pubDerData = try Data(contentsOf: URL(fileURLWithPath: osslPubDer))
         XCTAssertEqual(pubDerData.prefix(Self.mlKem768SPKIPrefix.count), Self.mlKem768SPKIPrefix)
@@ -101,7 +104,10 @@ final class OpenSSLInteropTests: XCTestCase {
         let encResult = try swiftPub.encapsulate()
         try encResult.encapsulated.write(to: URL(fileURLWithPath: ctFromSwift))
 
-        XCTAssertEqual(try runProcess(openssl, args: ["pkeyutl", "-decap", "-inkey", osslPriv, "-in", ctFromSwift, "-out", ssFromOssl]).0, 0)
+        XCTAssertEqual(
+            try runProcess(
+                openssl, args: ["pkeyutl", "-decap", "-inkey", osslPriv, "-in", ctFromSwift, "-out", ssFromOssl]
+            ).0, 0)
         let osslSS = try Data(contentsOf: URL(fileURLWithPath: ssFromOssl))
         XCTAssertEqual(encResult.sharedSecret.rawRepresentation, osslSS)
 
@@ -110,10 +116,17 @@ final class OpenSSLInteropTests: XCTestCase {
         let swiftPubDer = tmpDir.appendingPathComponent("swift_kem_pub.der").path
         let ctFromOssl = tmpDir.appendingPathComponent("ct_ossl.bin").path
         let ssExpected = tmpDir.appendingPathComponent("ss_expected.bin").path
-        try (Self.mlKem768SPKIPrefix + swiftPriv.publicKey.rawRepresentation).write(to: URL(fileURLWithPath: swiftPubDer))
+        try (Self.mlKem768SPKIPrefix + swiftPriv.publicKey.rawRepresentation).write(
+            to: URL(fileURLWithPath: swiftPubDer))
 
         XCTAssertEqual(
-            try runProcess(openssl, args: ["pkeyutl", "-encap", "-pubin", "-inkey", swiftPubDer, "-keyform", "DER", "-out", ctFromOssl, "-secret", ssExpected]).0,
+            try runProcess(
+                openssl,
+                args: [
+                    "pkeyutl", "-encap", "-pubin", "-inkey", swiftPubDer, "-keyform", "DER", "-out", ctFromOssl,
+                    "-secret", ssExpected,
+                ]
+            ).0,
             0
         )
         let decSS = try swiftPriv.decapsulate(try Data(contentsOf: URL(fileURLWithPath: ctFromOssl)))
@@ -125,7 +138,8 @@ final class OpenSSLInteropTests: XCTestCase {
             throw XCTSkip("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
         }
 
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("swiftpqc-openssl-dsa-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "swiftpqc-openssl-dsa-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
@@ -141,15 +155,24 @@ final class OpenSSLInteropTests: XCTestCase {
         let osslSigPath = tmpDir.appendingPathComponent("ossl.sig").path
 
         XCTAssertEqual(try runProcess(openssl, args: ["genpkey", "-algorithm", "ML-DSA-65", "-out", osslPriv]).0, 0)
-        XCTAssertEqual(try runProcess(openssl, args: ["pkey", "-in", osslPriv, "-pubout", "-outform", "DER", "-out", osslPubDer]).0, 0)
         XCTAssertEqual(
-            try runProcess(openssl, args: ["pkeyutl", "-sign", "-inkey", osslPriv, "-in", msgPath, "-out", osslSigPath, "-rawin", "-pkeyopt", "context-string:\(ctxString)"]).0,
+            try runProcess(openssl, args: ["pkey", "-in", osslPriv, "-pubout", "-outform", "DER", "-out", osslPubDer])
+                .0, 0)
+        XCTAssertEqual(
+            try runProcess(
+                openssl,
+                args: [
+                    "pkeyutl", "-sign", "-inkey", osslPriv, "-in", msgPath, "-out", osslSigPath, "-rawin", "-pkeyopt",
+                    "context-string:\(ctxString)",
+                ]
+            ).0,
             0
         )
 
         let pubDerData = try Data(contentsOf: URL(fileURLWithPath: osslPubDer))
         XCTAssertEqual(pubDerData.prefix(Self.mlDsa65SPKIPrefix.count), Self.mlDsa65SPKIPrefix)
-        let swiftPubFromOssl = try MLDSA65.PublicKey(rawRepresentation: Data(pubDerData.dropFirst(Self.mlDsa65SPKIPrefix.count)))
+        let swiftPubFromOssl = try MLDSA65.PublicKey(
+            rawRepresentation: Data(pubDerData.dropFirst(Self.mlDsa65SPKIPrefix.count)))
         let osslSig = try Data(contentsOf: URL(fileURLWithPath: osslSigPath))
         XCTAssertTrue(swiftPubFromOssl.isValidSignature(osslSig, for: msgData, context: ctxData))
         XCTAssertFalse(swiftPubFromOssl.isValidSignature(osslSig, for: msgData))
@@ -159,12 +182,16 @@ final class OpenSSLInteropTests: XCTestCase {
         let swiftSig = try swiftPriv.signature(for: msgData, context: ctxData)
         let swiftPubDer = tmpDir.appendingPathComponent("swift_dsa_pub.der").path
         let swiftSigPath = tmpDir.appendingPathComponent("swift.sig").path
-        try (Self.mlDsa65SPKIPrefix + swiftPriv.publicKey.rawRepresentation).write(to: URL(fileURLWithPath: swiftPubDer))
+        try (Self.mlDsa65SPKIPrefix + swiftPriv.publicKey.rawRepresentation).write(
+            to: URL(fileURLWithPath: swiftPubDer))
         try swiftSig.write(to: URL(fileURLWithPath: swiftSigPath))
 
         let verifyResult = try runProcess(
             openssl,
-            args: ["pkeyutl", "-verify", "-pubin", "-inkey", swiftPubDer, "-keyform", "DER", "-in", msgPath, "-sigfile", swiftSigPath, "-rawin", "-pkeyopt", "context-string:\(ctxString)"]
+            args: [
+                "pkeyutl", "-verify", "-pubin", "-inkey", swiftPubDer, "-keyform", "DER", "-in", msgPath, "-sigfile",
+                swiftSigPath, "-rawin", "-pkeyopt", "context-string:\(ctxString)",
+            ]
         )
         XCTAssertEqual(verifyResult.0, 0, "OpenSSL verify failed: \(verifyResult.1)")
     }

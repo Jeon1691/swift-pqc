@@ -155,8 +155,8 @@ final class SecurityBoundaryTests: XCTestCase {
         let d = Dilithium(.ML_DSA_65)
         var nonCanonicalHint = [UInt8](repeating: 0, count: d.omega + d.k)
         nonCanonicalHint[0] = 10
-        nonCanonicalHint[1] = 10 // duplicate index -> violates strictly increasing order
-        for i in 0 ..< d.k { nonCanonicalHint[d.omega + i] = 2 }
+        nonCanonicalHint[1] = 10  // duplicate index -> violates strictly increasing order
+        for i in 0..<d.k { nonCanonicalHint[d.omega + i] = 2 }
         XCTAssertNil(d.HintBitUnpack(nonCanonicalHint))
     }
 
@@ -176,9 +176,9 @@ final class SecurityBoundaryTests: XCTestCase {
     }
 
     func testDivisionFreeKyberCompressMatchesReferenceExhaustively() {
-        for d in 1 ..< 12 {
+        for d in 1..<12 {
             let mask = (1 << d) - 1
-            for x in 0 ..< Kyber.Q {
+            for x in 0..<Kyber.Q {
                 let (q, r) = (x << d).quotientAndRemainder(dividingBy: Kyber.Q)
                 let expected = (r >= 1665 ? q + 1 : q) & mask
                 let actual = Kyber.Compress(x, d)
@@ -211,7 +211,7 @@ final class SecurityBoundaryTests: XCTestCase {
         let dsaPub = dsaPriv.publicKey
 
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for i in 0 ..< 16 {
+            for i in 0..<16 {
                 group.addTask {
                     let enc = try kemPub.encapsulate()
                     let dec = try kemPriv.decapsulate(enc.encapsulated)

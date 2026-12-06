@@ -9,6 +9,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 SOURCE_MARKER = "/Sources/SwiftPQC/"
+MIN_LINE_COVERAGE_PERCENT = 80.0
 
 
 def _fill_segment_span(
@@ -39,27 +40,33 @@ def extract_line_counts(segments: list) -> dict[int, int]:
     return line_counts
 
 
-def append_file_coverage(root_el: ET.Element, file_entry: dict, repo_root: pathlib.Path) -> None:
+def append_file_coverage(root_el: ET.Element, file_entry: dict, repo_root: pathlib.Path) -> tuple[int, int]:
     raw_name = file_entry["filename"]
     idx = raw_name.find(SOURCE_MARKER)
     if idx < 0:
-        return
+        return 0, 0
     rel = raw_name[idx + 1:]
     local_file = repo_root / rel
     if not local_file.is_file():
-        return
+        return 0, 0
 
     src_lines = local_file.read_text(encoding="utf-8").splitlines()
     line_counts = extract_line_counts(file_entry.get("segments", []))
     file_el = ET.SubElement(root_el, "file", path=rel)
+    covered = 0
+    total = 0
     for ln in sorted(line_counts):
         if 1 <= ln <= len(src_lines) and src_lines[ln - 1].strip():
+            is_covered = line_counts[ln] > 0
+            covered += int(is_covered)
+            total += 1
             ET.SubElement(
                 file_el,
                 "lineToCover",
                 lineNumber=str(ln),
-                covered="true" if line_counts[ln] > 0 else "false",
+                covered="true" if is_covered else "false",
             )
+    return covered, total
 
 
 def main() -> int:
@@ -69,11 +76,21 @@ def main() -> int:
     data = json.loads(in_path.read_text(encoding="utf-8"))
 
     root_el = ET.Element("coverage", version="1")
+    total_covered = 0
+    total_lines = 0
     for file_entry in data["data"][0]["files"]:
-        append_file_coverage(root_el, file_entry, repo_root)
+        cov, cnt = append_file_coverage(root_el, file_entry, repo_root)
+        total_covered += cov
+        total_lines += cnt
 
     ET.indent(root_el, space="  ")
     ET.ElementTree(root_el).write(out_path, encoding="utf-8", xml_declaration=True)
+
+    pct = (100.0 * total_covered / total_lines) if total_lines else 0.0
+    print(f"SwiftPQC line coverage: {total_covered}/{total_lines} ({pct:.2f}%, gate >= {MIN_LINE_COVERAGE_PERCENT:.1f}%)")
+    if pct < MIN_LINE_COVERAGE_PERCENT:
+        print(f"ERROR: Line coverage {pct:.2f}% is below required {MIN_LINE_COVERAGE_PERCENT:.1f}% gate.", file=sys.stderr)
+        return 1
     return 0
 
 

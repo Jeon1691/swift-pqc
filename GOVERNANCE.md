@@ -25,9 +25,13 @@ over SMS). Never publish recovery codes, deploy keys, access tokens, or
 password-vault data.
 
 The repository, documentation, build instructions, and upstream provenance are
-public, enabling independent forks at any time. Continuity and recovery
-arrangements for the original repository are maintained privately without
-publishing credentials.
+public, enabling independent forks at any time. For continuity of the original
+repository (`Jeon1691/swift-pqc`), an emergency custodian and recovery procedure
+with necessary administrative access and legal authority is maintained privately
+so that issue management, pull-request merging, and release continuity can
+resume within one week if the sole maintainer becomes incapacitated, without
+publishing credentials or recovery secrets. This continuity arrangement does not
+constitute a second active developer or bus factor of two.
 
 ## Protected Development Branch
 
