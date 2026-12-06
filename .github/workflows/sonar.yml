@@ -1,0 +1,104 @@
+# Copyright the SwiftPQC contributors.
+# SPDX-License-Identifier: MIT
+name: SonarQube
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarcloud:
+    name: SonarQube Cloud (SonarCloud)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check SonarQube Cloud credentials
+        id: creds
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### SonarQube Cloud CI scan skipped"
+              echo "Repository secret \`SONAR_TOKEN\` is not configured yet (SonarQube Cloud Automatic Analysis remains active)."
+              echo "To switch to CI-based analysis with \`sonar-project.properties\`, add \`SONAR_TOKEN\` in GitHub Secrets and disable Automatic Analysis in SonarQube Cloud (*Administration > Analysis Method*)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Checkout repository
+        if: steps.creds.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: SonarQube Cloud Scan
+        if: steps.creds.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.organization=jeon1691
+
+      - name: SonarQube Cloud Quality Gate
+        if: steps.creds.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1.2.1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  sonarqube-server:
+    name: SonarQube Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check SonarQube Server credentials
+        id: creds
+        env:
+          SONARQUBE_TOKEN: ${{ secrets.SONARQUBE_TOKEN }}
+          SONARQUBE_HOST_URL: ${{ vars.SONARQUBE_HOST_URL || secrets.SONARQUBE_HOST_URL }}
+        run: |
+          if [ -n "$SONARQUBE_TOKEN" ] && [ -n "$SONARQUBE_HOST_URL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### SonarQube Server scan skipped"
+              echo "Configure repository secret \`SONARQUBE_TOKEN\` and repository variable/secret \`SONARQUBE_HOST_URL\` to enable self-hosted SonarQube Server analysis."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Checkout repository
+        if: steps.creds.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: SonarQube Server Scan
+        if: steps.creds.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONARQUBE_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONARQUBE_HOST_URL || secrets.SONARQUBE_HOST_URL }}
+
+      - name: SonarQube Server Quality Gate
+        if: steps.creds.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-quality-gate-action@7a5fffe8e523c40e0c740b6bc2712ab503e52efa # v1.2.1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONARQUBE_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONARQUBE_HOST_URL || secrets.SONARQUBE_HOST_URL }}
