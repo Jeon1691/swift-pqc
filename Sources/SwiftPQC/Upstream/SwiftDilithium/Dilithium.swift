@@ -109,7 +109,9 @@ struct Dilithium: Sendable {
 
     // [FIPS 204] - Algorithm 1
     func KeyGen() -> (pk: Bytes, sk: Bytes) {
-        return KeyGenInternal(Dilithium.randomBytes(32))
+        var xi = Dilithium.randomBytes(32)
+        defer { ConstantTime.wipe(&xi) }
+        return KeyGenInternal(xi)
     }
     
     // [FIPS 204] - Algorithm 2
@@ -117,7 +119,9 @@ struct Dilithium: Sendable {
         assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(self.eta << 1) + self.k * Dilithium.D))
         assert(ctx.count < 256)
         let M1: Bytes = [0] + [Byte(ctx.count)] + ctx + M
-        return SignInternal(sk, M1, randomize ? Dilithium.randomBytes(32) : Bytes(repeating: 0, count: 32), aHat)
+        var rnd = randomize ? Dilithium.randomBytes(32) : Bytes(repeating: 0, count: 32)
+        defer { ConstantTime.wipe(&rnd) }
+        return SignInternal(sk, M1, rnd, aHat)
     }
 
     // [FIPS 204] - Algorithm 3
@@ -136,14 +140,28 @@ struct Dilithium: Sendable {
 
     func KeyGenInternalExpanded(_ xi: Bytes) -> (pk: Bytes, sk: Bytes, aHat: DilithiumMatrix) {
         assert(xi.count == 32)
-        let H = XOF(.XOF256, xi + [Byte(self.k)] + [Byte(self.l)])
+        var hInput = xi + [Byte(self.k), Byte(self.l)]
+        let H = XOF(.XOF256, hInput)
+        ConstantTime.wipe(&hInput)
         let rho = H.read(32)
-        let rho1 = H.read(64)
-        let K = H.read(32)
+        var rho1 = H.read(64)
+        var K = H.read(32)
         let aHat = ExpandA(rho)
-        let (s1, s2) = ExpandS(rho1)
-        let t = (aHat * s1.NTT()).INTT() + s2        
-        let (t1, t0) = Dilithium.Power2Round(t)
+        var (s1, s2) = ExpandS(rho1)
+        var s1Hat = s1.NTT()
+        var t = (aHat * s1Hat).INTT() + s2
+        let t1: DilithiumVector
+        var t0: DilithiumVector
+        (t1, t0) = Dilithium.Power2Round(t)
+        defer {
+            ConstantTime.wipe(&rho1)
+            ConstantTime.wipe(&K)
+            s1.wipe()
+            s2.wipe()
+            s1Hat.wipe()
+            t.wipe()
+            t0.wipe()
+        }
         let pk = pkEncode(rho, t1)
         let tr = XOF(.XOF256, pk).read(64)
         let sk = skEncode(rho, K, tr, s1, s2, t0)
@@ -155,13 +173,33 @@ struct Dilithium: Sendable {
         guard sk.count == self.skSize else {
             return nil
         }
-        let (rho, _, tr, s1, s2, t0) = skDecode(sk)
+        let rho: Bytes
+        let tr: Bytes
+        var K: Bytes
+        var s1: DilithiumVector
+        var s2: DilithiumVector
+        var t0: DilithiumVector
+        (rho, K, tr, s1, s2, t0) = skDecode(sk)
+        defer {
+            ConstantTime.wipe(&K)
+            s1.wipe()
+            s2.wipe()
+            t0.wipe()
+        }
         if s1.checkNorm(self.eta + 1) || s2.checkNorm(self.eta + 1) {
             return nil
         }
         let aHat = ExpandA(rho)
-        let t = (aHat * s1.NTT()).INTT() + s2
-        let (t1, t0Derived) = Dilithium.Power2Round(t)
+        var s1Hat = s1.NTT()
+        var t = (aHat * s1Hat).INTT() + s2
+        let t1: DilithiumVector
+        var t0Derived: DilithiumVector
+        (t1, t0Derived) = Dilithium.Power2Round(t)
+        defer {
+            s1Hat.wipe()
+            t.wipe()
+            t0Derived.wipe()
+        }
         guard t0Derived == t0 else {
             return nil
         }
@@ -176,39 +214,80 @@ struct Dilithium: Sendable {
     // [FIPS 204] - Algorithm 7
     func SignInternal(_ sk: Bytes, _ M: Bytes, _ rnd: Bytes, _ aHat: DilithiumMatrix) -> Bytes {
         assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(self.eta << 1) + self.k * Dilithium.D))
-        let (_, K, tr, s1, s2, t0) = skDecode(sk)
-        let s1Hat = s1.NTT()
-        let s2Hat = s2.NTT()
-        let t0Hat = t0.NTT()
-        let my = XOF(.XOF256, tr + M).read(64)
-        let rho1 = XOF(.XOF256, K + rnd + my).read(64)
+        var K: Bytes
+        let tr: Bytes
+        var s1: DilithiumVector
+        var s2: DilithiumVector
+        var t0: DilithiumVector
+        (_, K, tr, s1, s2, t0) = skDecode(sk)
+        var s1Hat = s1.NTT()
+        var s2Hat = s2.NTT()
+        var t0Hat = t0.NTT()
+        var my = XOF(.XOF256, tr + M).read(64)
+        // rho' = H(K || rnd || mu), assembled in pre-sized storage so no partial copy of K
+        // is left behind by an intermediate concatenation.
+        var rho1Input: Bytes = []
+        rho1Input.reserveCapacity(K.count + rnd.count + my.count)
+        rho1Input += K
+        rho1Input += rnd
+        rho1Input += my
+        var rho1 = XOF(.XOF256, rho1Input).read(64)
+        defer {
+            ConstantTime.wipe(&K)
+            s1.wipe()
+            s2.wipe()
+            t0.wipe()
+            s1Hat.wipe()
+            s2Hat.wipe()
+            t0Hat.wipe()
+            ConstantTime.wipe(&my)
+            ConstantTime.wipe(&rho1Input)
+            ConstantTime.wipe(&rho1)
+        }
         var kappa = 0
         var z = DilithiumVector(self.l)
         var h = DilithiumVector(self.k)
         var cTilde: Bytes = []
         var zhBlank = true
         while zhBlank {
-            let y = ExpandMask(rho1, kappa)
-            let w = (aHat * y.NTT()).INTT()
+            var y = ExpandMask(rho1, kappa)
+            var yHat = y.NTT()
+            var w = (aHat * yHat).INTT()
             let w1 = HighBits(w)
             cTilde = XOF(.XOF256, my + w1Encode(w1)).read(self.lambda >> 2)
             let c = SampleInBall(cTilde)
             let cHat = c.NTT()
-            let cs1 = (cHat * s1Hat).INTT()
-            let cs2 = (cHat * s2Hat).INTT()
+            var cs1 = (cHat * s1Hat).INTT()
+            var cs2 = (cHat * s2Hat).INTT()
+            // A rejected z would leak information about s1, so wipe it before it is replaced.
+            z.wipe()
             z = y + cs1
-            let r0 = LowBits(w - cs2)
+            var wMinusCs2 = w - cs2
+            var r0 = LowBits(wMinusCs2)
             if z.checkNorm(self.gamma1 - self.beta) || r0.checkNorm(self.gamma2 - self.beta) {
                 zhBlank = true
             } else {
-                let ct0 = (cHat * t0Hat).INTT()
-                h = MakeHint(-ct0, w - cs2 + ct0)
+                var ct0 = (cHat * t0Hat).INTT()
+                var minusCt0 = -ct0
+                var hintInput = wMinusCs2 + ct0
+                h.wipe()
+                h = MakeHint(minusCt0, hintInput)
                 if ct0.checkNorm(self.gamma2) || h.OneCount() > self.omega {
                     zhBlank = true
                 } else {
                     zhBlank = false
                 }
+                ct0.wipe()
+                minusCt0.wipe()
+                hintInput.wipe()
             }
+            y.wipe()
+            yHat.wipe()
+            w.wipe()
+            cs1.wipe()
+            cs2.wipe()
+            wMinusCs2.wipe()
+            r0.wipe()
             kappa += self.l
         }
         return sigEncode(cTilde, z.modPMQ(), h)
@@ -447,15 +526,27 @@ struct Dilithium: Sendable {
         assert(s1.n == self.l)
         assert(s2.n == self.k)
         let bitPackLength = 1 << (Dilithium.D - 1)
-        var sk = rho + K + tr
+        // Pre-size sk so appends never reallocate (and abandon partial copies of the secret
+        // key), and wipe each packed secret polynomial once it has been appended.
+        var sk: Bytes = []
+        sk.reserveCapacity(self.skSize)
+        sk += rho
+        sk += K
+        sk += tr
         for i in 0 ..< self.l {
-            sk += Dilithium.BitPack(s1.polynomial[i], self.eta, self.eta)
+            var chunk = Dilithium.BitPack(s1.polynomial[i], self.eta, self.eta)
+            sk += chunk
+            ConstantTime.wipe(&chunk)
         }
         for i in 0 ..< self.k {
-            sk += Dilithium.BitPack(s2.polynomial[i], self.eta, self.eta)
+            var chunk = Dilithium.BitPack(s2.polynomial[i], self.eta, self.eta)
+            sk += chunk
+            ConstantTime.wipe(&chunk)
         }
         for i in 0 ..< self.k {
-            sk += Dilithium.BitPack(t0.polynomial[i], bitPackLength - 1, bitPackLength)
+            var chunk = Dilithium.BitPack(t0.polynomial[i], bitPackLength - 1, bitPackLength)
+            sk += chunk
+            ConstantTime.wipe(&chunk)
         }
         return sk
     }
@@ -471,16 +562,22 @@ struct Dilithium: Sendable {
         let l1 = (Dilithium.bitlen(2 * self.eta)) << 5
         var s1 = DilithiumVector(self.l)
         for i in 0 ..< self.l {
-            s1.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l1), self.eta, self.eta)
+            var chunk = skSlice.next(l1)
+            s1.polynomial[i] = Dilithium.BitUnpack(chunk, self.eta, self.eta)
+            ConstantTime.wipe(&chunk)
         }
         var s2 = DilithiumVector(self.k)
         for i in 0 ..< self.k {
-            s2.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l1), self.eta, self.eta)
+            var chunk = skSlice.next(l1)
+            s2.polynomial[i] = Dilithium.BitUnpack(chunk, self.eta, self.eta)
+            ConstantTime.wipe(&chunk)
         }
         let l2 = Dilithium.D << 5
         var t0 = DilithiumVector(self.k)
         for i in 0 ..< self.k {
-            t0.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l2), bitPackLength - 1, bitPackLength)
+            var chunk = skSlice.next(l2)
+            t0.polynomial[i] = Dilithium.BitUnpack(chunk, bitPackLength - 1, bitPackLength)
+            ConstantTime.wipe(&chunk)
         }
         return (rho, K, tr, s1, s2, t0)
     }
@@ -569,9 +666,12 @@ struct Dilithium: Sendable {
         assert(rho.count == 66)
         var a = [Int](repeating: 0, count: 256)
         let xof = XOF(.XOF256, rho)
+        // Reuse one secret output byte buffer instead of allocating (and abandoning) one per read.
+        var z = Bytes(repeating: 0, count: 1)
+        defer { ConstantTime.wipe(&z) }
         var j = 0
         while j < 256 {
-            let z = xof.read(1)
+            xof.read(&z)
             let z0 = CoeffFromHalfByte(z[0] & 0xf)
             let z1 = CoeffFromHalfByte(z[0] >> 4)
             if z0 != Dilithium.BLANK {
@@ -604,11 +704,15 @@ struct Dilithium: Sendable {
         assert(rho.count == 64)
         var s1 = DilithiumVector(self.l)
         for r in 0 ..< self.l {
-            s1.polynomial[r] = RejBoundedPoly(rho + [Byte(r), 0])
+            var seed = rho + [Byte(r), 0]
+            s1.polynomial[r] = RejBoundedPoly(seed)
+            ConstantTime.wipe(&seed)
         }
         var s2 = DilithiumVector(self.k)
         for r in 0 ..< self.k {
-            s2.polynomial[r] = RejBoundedPoly(rho + [Byte(r + self.l), 0])
+            var seed = rho + [Byte(r + self.l), 0]
+            s2.polynomial[r] = RejBoundedPoly(seed)
+            ConstantTime.wipe(&seed)
         }
         return (s1, s2)
     }
@@ -620,8 +724,11 @@ struct Dilithium: Sendable {
         var y = DilithiumVector(self.l)
         let c = 1 + Dilithium.bitlen(self.gamma1 - 1)
         for r in 0 ..< self.l {
-            let v = XOF(.XOF256, rho + [Byte((my + r) & 0xff)] + [Byte((my + r) >> 8)]).read(c << 5)
+            var seed = rho + [Byte((my + r) & 0xff), Byte((my + r) >> 8)]
+            var v = XOF(.XOF256, seed).read(c << 5)
             y.polynomial[r] = Dilithium.BitUnpack(v, self.gamma1 - 1, self.gamma1)
+            ConstantTime.wipe(&seed)
+            ConstantTime.wipe(&v)
         }
         return y
     }

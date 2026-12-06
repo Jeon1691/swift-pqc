@@ -89,6 +89,11 @@ final class MessageDigest {
         self.impl.doReset(&self.hw, &self.hl)
     }
 
+    deinit {
+        ConstantTime.wipe(&self.buffer)
+        ConstantTime.wipe(&self.S)
+    }
+
 
     // MARK: Stored properties
     
@@ -151,7 +156,12 @@ final class MessageDigest {
         var md = Bytes(repeating: 0, count: self.digestLength)
         update(self.impl.padding(self.totalBytes, self.buffer.count))
         if self.keccak {
+            // Pre-size Z (whole rate-sized blocks) so appends never reallocate and abandon
+            // unwiped partial copies of the output; Z is wiped once md has been filled.
+            let rate = self.buffer.count
             var Z = Bytes(repeating: 0, count: 0)
+            Z.reserveCapacity(((self.digestLength + rate - 1) / rate) * rate)
+            defer { ConstantTime.wipe(&Z) }
             while true {
                 for i in 0 ..< self.buffer.count {
                     Z.append(S[i])

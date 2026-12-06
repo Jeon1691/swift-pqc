@@ -29,7 +29,13 @@ struct Kyber: Sendable {
         }
         do {
             let kyber = Kyber(kind)
-            let (encap, decap) = kyber.ML_KEMKeyGen_internal(Bytes(ikm[0 ..< 32]), Bytes(ikm[32 ..< 64]))
+            var d = Bytes(ikm[0 ..< 32])
+            var z = Bytes(ikm[32 ..< 64])
+            defer {
+                ConstantTime.wipe(&d)
+                ConstantTime.wipe(&z)
+            }
+            let (encap, decap) = kyber.ML_KEMKeyGen_internal(d, z)
             return (try KyberEncapsulationKey(encap, kyber), try KyberDecapsulationKey(decap, kyber))
         } catch {
             // Shouldn't happen
@@ -82,7 +88,8 @@ struct Kyber: Sendable {
     static func G(_ seed: Bytes) -> (Bytes, Bytes) {
         let sha512 = MessageDigest(.SHA3_512)
         sha512.update(seed)
-        let x = sha512.digest()
+        var x = sha512.digest()
+        defer { ConstantTime.wipe(&x) }
         return (Bytes(x[0 ..< 32]), Bytes(x[32 ..< 64]))
     }
     
@@ -101,7 +108,9 @@ struct Kyber: Sendable {
     static func PRF(_ seed: Bytes, _ N: Byte, _ eta: Int) -> Bytes {
         assert(seed.count == 32)
         let shake256 = SHAKE(.SHAKE256)
-        shake256.update(seed + [N])
+        var input = seed + [N]
+        defer { ConstantTime.wipe(&input) }
+        shake256.update(input)
         return shake256.digest(eta << 6)
     }
 
@@ -248,10 +257,22 @@ struct Kyber: Sendable {
         return KyberPolynomial(f)
     }
 
+    /// SamplePolyCBD(PRF(seed, N), eta) that wipes the secret PRF output (SwiftPQC local patch).
+    static func SamplePolyCBDFromPRF(_ seed: Bytes, _ N: Byte, _ eta: Int) -> KyberPolynomial {
+        var prfOutput = Kyber.PRF(seed, N, eta)
+        defer { ConstantTime.wipe(&prfOutput) }
+        return Kyber.SamplePolyCBD(prfOutput, eta)
+    }
+
     // [FIPS203] - Algorithm 13
     func K_PKEKeyGen(_ d: Bytes) -> (ekPKE: Bytes, dkPKE: Bytes) {
         assert(d.count == 32)
-        let (rho, sigma) = Kyber.G(d + [Byte(self.k)])
+        var gInput = d + [Byte(self.k)]
+        let rho: Bytes
+        var sigma: Bytes
+        (rho, sigma) = Kyber.G(gInput)
+        ConstantTime.wipe(&gInput)
+        defer { ConstantTime.wipe(&sigma) }
         var N = Byte(0)
         var Ahat = KyberMatrix(self.k)
         for i in 0 ..< self.k {
@@ -261,16 +282,22 @@ struct Kyber: Sendable {
         }
         var s = KyberVector(self.k)
         for i in 0 ..< self.k {
-            s.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(sigma, N, self.eta1), self.eta1)
+            s.polynomials[i] = Kyber.SamplePolyCBDFromPRF(sigma, N, self.eta1)
             N += 1
         }
         var e = KyberVector(self.k)
         for i in 0 ..< self.k {
-            e.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(sigma, N, self.eta1), self.eta1)
+            e.polynomials[i] = Kyber.SamplePolyCBDFromPRF(sigma, N, self.eta1)
             N += 1
         }
-        let sHat = s.NTT()
-        let eHat = e.NTT()
+        var sHat = s.NTT()
+        var eHat = e.NTT()
+        defer {
+            s.wipe()
+            e.wipe()
+            sHat.wipe()
+            eHat.wipe()
+        }
         let tHat = Ahat * sHat + eHat
         let ekPKE = tHat.ByteEncode(12) + rho
         let dkPKE = sHat.ByteEncode(12)
@@ -295,19 +322,30 @@ struct Kyber: Sendable {
         }
         var y = KyberVector(self.k)
         for i in 0 ..< self.k {
-            y.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta1), self.eta1)
+            y.polynomials[i] = Kyber.SamplePolyCBDFromPRF(r, N, self.eta1)
             N += 1
         }
         var e1 = KyberVector(self.k)
         for i in 0 ..< self.k {
-            e1.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta2), self.eta2)
+            e1.polynomials[i] = Kyber.SamplePolyCBDFromPRF(r, N, self.eta2)
             N += 1
         }
-        let e2 = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta2), self.eta2)
-        let yHat = y.NTT()
-        let u = (AhatT * yHat).INTT() + e1
-        let my = KyberPolynomial.ByteDecode(m, 1).Decompress(1)
-        let v = (tHat * yHat).INTT() + e2 + my
+        var e2 = Kyber.SamplePolyCBDFromPRF(r, N, self.eta2)
+        var yHat = y.NTT()
+        var u = (AhatT * yHat).INTT() + e1
+        var mBits = KyberPolynomial.ByteDecode(m, 1)
+        var my = mBits.Decompress(1)
+        var v = (tHat * yHat).INTT() + e2 + my
+        defer {
+            y.wipe()
+            e1.wipe()
+            e2.wipe()
+            yHat.wipe()
+            u.wipe()
+            mBits.wipe()
+            my.wipe()
+            v.wipe()
+        }
         let c1 = u.Compress(self.du).ByteEncode(self.du)
         let c2 = v.Compress(self.dv).ByteEncode(self.dv)
         return c1 + c2
@@ -321,24 +359,46 @@ struct Kyber: Sendable {
         let c2 = Bytes(c[self.du * self.k << 5 ..< (self.du * self.k + self.dv) << 5])
         let u = KyberVector.ByteDecode(c1, self.du).Decompress(self.du)
         let v = KyberPolynomial.ByteDecode(c2, self.dv).Decompress(self.dv)
-        let sHat = KyberVector.ByteDecode(dkPKE, 12)
-        let w = v - (sHat * u.NTT()).INTT()
-        return w.Compress(1).ByteEncode(1)
+        var sHat = KyberVector.ByteDecode(dkPKE, 12)
+        var w = v - (sHat * u.NTT()).INTT()
+        var wCompressed = w.Compress(1)
+        defer {
+            sHat.wipe()
+            w.wipe()
+            wCompressed.wipe()
+        }
+        return wCompressed.ByteEncode(1)
     }
 
     // [FIPS203] - Algorithm 16
     func ML_KEMKeyGen_internal(_ d: Bytes, _ z: Bytes) -> (Bytes, Bytes) {
         assert(d.count == 32)
         assert(z.count == 32)
-        let (ek, dk) = K_PKEKeyGen(d)
-        return (ek, dk + ek + Kyber.H(ek) + z)
+        var pke = K_PKEKeyGen(d)
+        defer { ConstantTime.wipe(&pke.dkPKE) }
+        // dk = dkPKE || ek || H(ek) || z, assembled into pre-sized storage so no partial
+        // copies of the secret key are left behind by intermediate concatenations.
+        var dk: Bytes = []
+        dk.reserveCapacity(self.dkSize)
+        dk += pke.dkPKE
+        dk += pke.ekPKE
+        dk += Kyber.H(pke.ekPKE)
+        dk += z
+        return (pke.ekPKE, dk)
     }
 
     // [FIPS203] - Algorithm 17
     func ML_KEMEncaps_internal(_ ek: Bytes, _ m: Bytes) -> (Bytes, Bytes) {
         assert(ek.count == self.kx384 + 32)
         assert(m.count == 32)
-        let (K, r) = Kyber.G(m + Kyber.H(ek))
+        var gInput = m + Kyber.H(ek)
+        let K: Bytes
+        var r: Bytes
+        (K, r) = Kyber.G(gInput)
+        defer {
+            ConstantTime.wipe(&gInput)
+            ConstantTime.wipe(&r)
+        }
         return (K, K_PKEEncrypt(ek, m, r))
     }
 
@@ -350,9 +410,23 @@ struct Kyber: Sendable {
         let ekPKE = dk[self.kx384 ..< self.kx768 + 32]
         let h = dk[self.kx768 + 32 ..< self.kx768 + 64]
         let z = dk[self.kx768 + 64 ..< self.kx768 + 96]
-        let m1 = K_PKEDecrypt(Bytes(dkPKE), c)
-        let (K1, r1) = Kyber.G(m1 + h)
-        let K = Kyber.J(z + c)
+        var dkPKECopy = Bytes(dkPKE)
+        var m1 = K_PKEDecrypt(dkPKECopy, c)
+        ConstantTime.wipe(&dkPKECopy)
+        var gInput = m1 + h
+        var K1: Bytes
+        var r1: Bytes
+        (K1, r1) = Kyber.G(gInput)
+        var jInput: Bytes = z + c
+        var K = Kyber.J(jInput)
+        defer {
+            ConstantTime.wipe(&m1)
+            ConstantTime.wipe(&gInput)
+            ConstantTime.wipe(&K1)
+            ConstantTime.wipe(&r1)
+            ConstantTime.wipe(&jInput)
+            ConstantTime.wipe(&K)
+        }
         let c1 = K_PKEEncrypt(Bytes(ekPKE), m1, r1)
         let mask = ConstantTime.equalMask(c, c1)
         return ConstantTime.select(mask: mask, ifTrue: K1, ifFalse: K)
@@ -360,14 +434,19 @@ struct Kyber: Sendable {
 
     // [FIPS203] - Algorithm 19
     func ML_KEMKeyGen() -> (K: Bytes, c: Bytes) {
-        let d = Kyber.randomBytes(32)
-        let z = Kyber.randomBytes(32)
+        var d = Kyber.randomBytes(32)
+        var z = Kyber.randomBytes(32)
+        defer {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&z)
+        }
         return ML_KEMKeyGen_internal(d, z)
     }
 
     // [FIPS203] - Algorithm 20
     func ML_KEMEncaps(_ ek: Bytes) -> (K: Bytes, ct: Bytes) {
-        let m = Kyber.randomBytes(32)
+        var m = Kyber.randomBytes(32)
+        defer { ConstantTime.wipe(&m) }
         return ML_KEMEncaps_internal(ek, m)
     }
 

@@ -15,6 +15,13 @@ struct DilithiumVector: Equatable, Sendable {
         self.n = n
     }
 
+    /// Best-effort zeroization of every secret polynomial in place (SwiftPQC local patch).
+    mutating func wipe() {
+        for i in self.polynomial.indices {
+            self.polynomial[i].wipe()
+        }
+    }
+
     // Number Theoretic Transform
     func NTT() -> DilithiumVector {
         var v = DilithiumVector(self.n)

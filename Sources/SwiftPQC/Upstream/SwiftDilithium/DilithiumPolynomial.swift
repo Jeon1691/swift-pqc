@@ -55,6 +55,11 @@ struct DilithiumPolynomial: Equatable, Sendable {
         self.coef = coef
     }
 
+    /// Best-effort zeroization of secret coefficients (SwiftPQC local patch).
+    mutating func wipe() {
+        ConstantTime.wipe(&self.coef)
+    }
+
     // [FIPS 204] - Algorithm 41, Number Theoretic Transform
     func NTT() -> DilithiumPolynomial {
         var w = self.coef

@@ -18,6 +18,7 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   longer use run-time division by `2 * gamma2` or secret-dependent branches during
   signing (timing side channel, KyberSlash class). `modQ` and `modPMQ` (used by
   `checkNorm` on secret values) use sign masks. Outputs are unchanged.
+- Best-effort zeroization of per-operation secret intermediates: ML-KEM-768 keygen / encapsulation / decapsulation (`d`, `z`, `m`, `sigma`, `r`, decoded `s_hat`, `m'`, `K'`, implicit-rejection key, noise vectors), ML-DSA-65 keygen / expanded-key validation / signing (`rho'`, `K`, `s1`, `s2`, `t0` and NTT forms, `mu`, `rnd`, `y`, `w`, rejected candidates), and Keccak lanes / sponge state / XOF buffers on reset and deallocation. Adds `ConstantTime.wipe` overloads for `[Int]` and `[UInt64]` and internal polynomial / vector `wipe()` helpers. No public API or byte output changes. See `docs/security.md` for copy-on-write / ARC / optimizer limits.
 
 ### Added
 - `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic

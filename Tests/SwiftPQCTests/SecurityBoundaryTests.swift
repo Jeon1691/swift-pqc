@@ -204,6 +204,112 @@ final class SecurityBoundaryTests: XCTestCase {
         XCTAssertEqual(secret, [0, 0, 0, 0])
     }
 
+    // MARK: - Zeroization of Secret Intermediates
+
+    func testWipeHelpersZeroTheirTargets() {
+        var ints: [Int] = [1, -2, Int.max, Int.min]
+        ConstantTime.wipe(&ints)
+        XCTAssertEqual(ints, [0, 0, 0, 0])
+
+        var limbs: [UInt64] = [1, 0xDEAD_BEEF, UInt64.max]
+        ConstantTime.wipe(&limbs)
+        XCTAssertEqual(limbs, [0, 0, 0])
+
+        var empty: [Int] = []
+        ConstantTime.wipe(&empty)
+        XCTAssertEqual(empty, [])
+
+        let coefficientCount = 256
+        let kyberCoefficients = (0..<coefficientCount).map { ($0 * 13 + 1) % Kyber.Q }
+        var kyberPolynomial = KyberPolynomial(kyberCoefficients)
+        kyberPolynomial.wipe()
+        XCTAssertEqual(kyberPolynomial, KyberPolynomial())
+
+        let kyberRank = 3
+        var kyberVector = KyberVector(kyberRank)
+        for i in 0..<kyberRank {
+            kyberVector[i] = KyberPolynomial(kyberCoefficients.map { ($0 + i + 1) % Kyber.Q })
+        }
+        kyberVector.wipe()
+        XCTAssertEqual(kyberVector, KyberVector(kyberRank))
+
+        let dilithiumCoefficients = (0..<coefficientCount).map { $0 - coefficientCount / 2 }
+        var dilithiumPolynomial = DilithiumPolynomial(dilithiumCoefficients)
+        dilithiumPolynomial.wipe()
+        XCTAssertEqual(dilithiumPolynomial, DilithiumPolynomial())
+
+        let dilithiumLength = 5
+        var dilithiumVector = DilithiumVector(dilithiumLength)
+        for i in 0..<dilithiumLength {
+            dilithiumVector[i] = DilithiumPolynomial(dilithiumCoefficients.map { $0 * (i + 1) })
+        }
+        dilithiumVector.wipe()
+        XCTAssertEqual(dilithiumVector, DilithiumVector(dilithiumLength))
+    }
+
+    func testWipePreservesCopyOnWriteValueSemantics() {
+        // Wiping a value whose storage is shared must zero only the wiped value, never another
+        // holder's copy (which is why wipes are placed where the buffer is uniquely owned).
+        var original: [Int] = [7, 8, 9]
+        let sharedCopy = original
+        ConstantTime.wipe(&original)
+        XCTAssertEqual(original, [0, 0, 0])
+        XCTAssertEqual(sharedCopy, [7, 8, 9])
+
+        var polynomial = DilithiumPolynomial((0..<256).map { $0 })
+        let polynomialCopy = polynomial
+        polynomial.wipe()
+        XCTAssertEqual(polynomial, DilithiumPolynomial())
+        XCTAssertEqual(polynomialCopy.coef[255], 255)
+    }
+
+    func testSHA3ResetAndDigestClearKeccakState() throws {
+        // More than one SHA3-256 rate block (136 bytes) so the permutation runs and fills the lanes.
+        let input = [UInt8](repeating: 0xA5, count: 300)
+
+        let sha3 = MessageDigest(.SHA3_256)
+        let keccak = try XCTUnwrap(sha3.impl as? SHA3)
+        sha3.update(input)
+        XCTAssertTrue(keccak.lanes.contains { $0 != 0 })
+        XCTAssertTrue(sha3.S.contains { $0 != 0 })
+
+        sha3.reset()
+        XCTAssertTrue(keccak.lanes.allSatisfy { $0 == 0 })
+        XCTAssertTrue(keccak.state.allSatisfy { $0 == 0 })
+        XCTAssertTrue(sha3.S.allSatisfy { $0 == 0 })
+        XCTAssertTrue(sha3.buffer.allSatisfy { $0 == 0 })
+        XCTAssertEqual(keccak.lanes.count, 25)
+        XCTAssertEqual(keccak.state.count, 200)
+
+        sha3.update(input)
+        _ = sha3.digest()
+        XCTAssertTrue(keccak.lanes.allSatisfy { $0 == 0 })
+        XCTAssertTrue(sha3.S.allSatisfy { $0 == 0 })
+    }
+
+    func testSHAKEDigestClearsKeccakStateAndXOFRefillsInPlace() throws {
+        let input = [UInt8](repeating: 0x5A, count: 300)
+
+        let shake = SHAKE(.SHAKE256)
+        let keccak = try XCTUnwrap(shake.shake.sha3.impl as? SHA3)
+        shake.update(input)
+        XCTAssertTrue(keccak.lanes.contains { $0 != 0 })
+        let output = shake.digest(500)
+        XCTAssertEqual(output.count, 500)
+        XCTAssertTrue(keccak.lanes.allSatisfy { $0 == 0 })
+        XCTAssertTrue(shake.shake.sha3.S.allSatisfy { $0 == 0 })
+
+        // XOF output must be identical whether read in one call or across several block refills.
+        let seed = [UInt8](repeating: 0x3C, count: 34)
+        let oneShot = XOF(.XOF128, seed).read(1_000)
+        let chunked = XOF(.XOF128, seed)
+        var pieces: [UInt8] = []
+        for size in [1, 167, 168, 300, 364] {
+            pieces += chunked.read(size)
+        }
+        XCTAssertEqual(pieces, oneShot)
+    }
+
     func testConcurrentOperationsAreThreadSafe() async throws {
         let kemPriv = try MLKEM768.PrivateKey()
         let kemPub = kemPriv.publicKey

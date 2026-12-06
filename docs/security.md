@@ -78,12 +78,36 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   and performing best-effort zeroization in `deinit`), redact `description` /
   `debugDescription` as `<redacted>`, and omit default `Equatable` on private
   keys (`SharedSecret` uses constant-time `==`).
+- **Per-operation secret intermediates (best-effort):** ML-KEM key generation,
+  encapsulation, and decapsulation wipe their copies of `d`, `z`, `m`, `sigma`,
+  `r` / `r'`, the decoded secret vector `s_hat`, the decrypted message `m'`, the
+  `G` / `J` outputs (`K'`, implicit-rejection key), the noise vectors, and the
+  hash inputs that contain them. ML-DSA key generation, expanded-key validation,
+  and signing wipe `rho'`, `K`, decoded `s1` / `s2` / `t0` and their NTT forms,
+  `t`, `mu`, `rnd`, the per-attempt mask `y`, `w`, `c*s1`, `c*s2`, `c*t0`, and
+  rejected `z` / hint candidates. Polynomial and vector intermediates are
+  zeroed through `ConstantTime.wipe` overloads for `[Int]` / `[UInt64]`.
+- **Keccak state hygiene:** SHA3 / SHAKE resets zero the Keccak lanes and sponge
+  state in place, and SHA3, `MessageDigest`, and XOF instances wipe their lanes,
+  sponge state, and output buffers in `deinit`. Squeeze buffers are pre-sized so
+  growth never abandons partially filled copies of hash output.
 
 ### Explicit Pure-Swift Limitations (Not Guaranteed)
 - **Compiler optimizations:** Swift / LLVM provides no language-level guarantee
   that arithmetic, array indexing, or `ConstantTime.wipe` will remain strictly
   constant-time or immune to Dead-Store Elimination across all compiler versions
   and target architectures.
+- **Zeroization is best-effort:** Swift arrays are copy-on-write, so
+  `ConstantTime.wipe` only reaches the original storage when the array is
+  uniquely referenced at the point of the wipe; if another reference exists, it
+  copies the buffer first and zeroes only the copy. SwiftPQC places wipes where
+  ownership is unique, but ARC retain/release ordering, compiler-inserted
+  temporaries, register spills, and stack copies are outside its control, and
+  the optimizer may still elide stores it can prove dead. Temporaries created
+  inside polynomial / vector / matrix arithmetic operators (unreduced NTT-domain
+  products, matrix-vector partial sums, and operands of chained expressions such
+  as `(A * s1_hat).INTT()` before `+ s2`) are not individually wiped; they are
+  short-lived but remain in freed heap memory until reused.
 - **ARC & `Data` copies:** Copying secret material into `Foundation.Data` (for
   example via `.seedRepresentation`, `.expandedRepresentation`, or
   `.rawRepresentation`) creates caller-owned heap buffers outside `SecretBox`'s
