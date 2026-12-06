@@ -16,8 +16,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tag-gate:
+    name: Tag provenance gate (ancestry and signature)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Tagged commit must be an ancestor of origin/main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          TAG_COMMIT="$(git rev-parse "refs/tags/${TAG}^{commit}")"
+          git merge-base --is-ancestor "$TAG_COMMIT" origin/main
+          echo "Tag ${TAG} (${TAG_COMMIT}) is an ancestor of origin/main."
+      - name: Tag signature must verify against the repository-pinned maintainer keys
+        env:
+          TAG: ${{ github.ref_name }}
+          # Maintainer GPG signing key fingerprint, as documented in docs/builds.md.
+          MAINTAINER_GPG_FPR: 46A7B0EDD294B3436694CD2620D32BE43A1E3D77
+        run: |
+          set -euo pipefail
+          git cat-file tag "refs/tags/${TAG}" > /dev/null  # annotated tag object required
+          if git cat-file tag "refs/tags/${TAG}" | grep -q 'BEGIN SSH SIGNATURE'; then
+            git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=docs/keys/allowed_signers tag -v "$TAG"
+          else
+            GNUPGHOME="$(mktemp -d)"
+            export GNUPGHOME
+            gpg --batch --import docs/keys/maintainer-gpg-public.asc
+            gpg --batch --with-colons --fingerprint | grep -q "^fpr:::::::::${MAINTAINER_GPG_FPR}:"
+            git verify-tag --raw "$TAG" 2>&1 | tee verify.log
+            grep -q "^\[GNUPG:\] VALIDSIG ${MAINTAINER_GPG_FPR} " verify.log
+          fi
+          echo "Tag ${TAG} signature verified."
+
   verify:
-    name: Pre-release verification
+    name: Pre-release verification (macOS)
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -28,10 +67,12 @@ jobs:
         run: |
           python3 scripts/check-source-headers.py
           python3 scripts/check-no-deps.py
-      - name: Build strict concurrency and run Release tests
-        run: |
-          swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete
-          swift test -c release
+      - name: Build with strict concurrency and warnings as errors
+        run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      - name: Run full test suite (Debug)
+        run: swift test
+      - name: Run full test suite (Release)
+        run: swift test -c release
       - name: Consumer SPM smoke test
         run: |
           cd Examples/SwiftPQCConsumer
@@ -39,14 +80,30 @@ jobs:
       - name: Verify release notes exist for tagged release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
           test -f "docs/releases/${TAG}.md"
+
+  verify-linux:
+    name: Pre-release verification (Linux Swift 6.0 container)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.0-noble@sha256:646507d024af87c2539365aefdcf55ec045ea8b3dc53d05d468fe1908fe7f7c3 # swift:6.0-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build with strict concurrency and warnings as errors
+        run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      - name: Run full test suite (Release)
+        run: swift test -c release
 
   publish:
     name: Publish GitHub Release with SLSA Provenance
-    needs: [verify]
+    needs: [tag-gate, verify, verify-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
