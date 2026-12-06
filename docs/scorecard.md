@@ -13,7 +13,7 @@ created solo-maintainer repository.
 | #3 | `FuzzingID` | **Fixed** (`0/10` → `10/10`, PR #5) | Added standalone Swift `libFuzzer` harness (`Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift`, `@_cdecl("LLVMFuzzerTestOneInput")`), synthetic seeds, and Linux `swift:6.0-noble` fuzzing job in `.github/workflows/security.yml`. Code Scanning Alert #3 is `fixed`. |
 | #4 | `CodeReviewID` | Inherent (solo maintainer) | `GOVERNANCE.md` documents a bus factor of one; GitHub does not allow self-approval. All changes enter `main` through PRs with required CI checks, without claiming independent two-person approval. |
 | #5 | `MaintainedID` | Time-based (<90 days old) | Repository was created on 2026-12-06; Scorecard marks repositories younger than 90 days as `0/10` until 90 days of sustained maintenance elapse. |
-| #6 | `CIIBestPracticesID` | Registered ([project 17551](https://www.bestpractices.dev/en/projects/17551)); Passing form ready | Registered on 2026-12-06; root [`.bestpractices.json`](../.bestpractices.json) and [docs/best-practices-assessment.md](best-practices-assessment.md) supply all objective Passing evidence alongside [docs/interfaces.md](interfaces.md) and [docs/compiler-warnings.md](compiler-warnings.md). Pending maintainer confirmation and save on `bestpractices.dev` before adding the README badge. |
+| #6 | `CIIBestPracticesID` | **Earned Passing (100%)** ([project 17551](https://www.bestpractices.dev/en/projects/17551)) | Registered and achieved Passing (`badge_percentage_0: 100`) on 2026-12-06 with all 67 criteria satisfied; documented in [docs/best-practices-assessment.md](best-practices-assessment.md), [docs/interfaces.md](interfaces.md), [docs/compiler-warnings.md](compiler-warnings.md), and root [`.bestpractices.json`](../.bestpractices.json). Official dynamic badge added to `README.md`. |
 
 ## Release Provenance (`Signed-Releases`)
 
@@ -21,4 +21,4 @@ created solo-maintainer repository.
 `git archive`, records its SHA-256 digest, and signs SLSA provenance with
 GitHub OIDC via `actions/attest` (`v4.2.2`), attaching `.tar.gz`, `.sha256`,
 and `.sigstore.json` to each GitHub Release alongside the GPG/SSH-signed Git
-tag.
+tag. Verified on `v0.1.0-alpha.1` (Scorecard `Signed-Releases: 8/10`).

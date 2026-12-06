@@ -3,6 +3,7 @@
 [![CI](https://github.com/Jeon1691/swift-pqc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeon1691/swift-pqc/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Jeon1691/swift-pqc?include_prereleases&label=release&color=2ea44f)](https://github.com/Jeon1691/swift-pqc/releases)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Jeon1691/swift-pqc/badge)](https://scorecard.dev/viewer/?uri=github.com/Jeon1691/swift-pqc)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17551/badge)](https://www.bestpractices.dev/projects/17551)
 
 Pure-Swift, zero-dependency SwiftPM package implementing **ML-KEM-768 (FIPS 203)** and **Pure ML-DSA-65 (FIPS 204)** with a `Data` / `DataProtocol` API aligned with Apple's `CryptoKit` (`MLKEM768` / `MLDSA65`), so apps targeting older Apple OS versions (before iOS 26 / macOS 26) can use post-quantum key establishment and signatures with the same Swift call shape.
 

@@ -5,17 +5,15 @@ Reviewed on **2026-12-06** against the official
 for `Jeon1691/swift-pqc` (`v0.1.0-alpha.1`, commit `da47557` and this documentation
 commit).
 
-## Registration State and Prepared Project Data
+## Registration State and Earned Badge
 
-[Project 17551](https://www.bestpractices.dev/en/projects/17551) was registered
-for `https://github.com/Jeon1691/swift-pqc` on **2026-12-06**. Proposed answers
-for all objective Passing criteria are mirrored in root
-[`.bestpractices.json`](../.bestpractices.json) so `bestpractices.dev` can
-auto-populate the Passing form for maintainer review (leaving personal
-attestations `know_secure_design` and `know_common_errors` as `?` for direct
-maintainer selection). Do not display an OpenSSF Best Practices badge in
-`README.md` until [project 17551](https://www.bestpractices.dev/en/projects/17551)
-reports **Passing**.
+**Passing (100%) was earned on 2026-12-06** (`2026-12-06T11:05:58Z`) in
+[project 17551](https://www.bestpractices.dev/en/projects/17551) for
+`https://github.com/Jeon1691/swift-pqc`, with all 67 Passing criteria satisfied
+(`badge_percentage_0: 100`, `tiered_percentage: 115`). The public entry on
+`bestpractices.dev` is authoritative for current answers and earned badge level.
+Root [`.bestpractices.json`](../.bestpractices.json) mirrors the Passing
+answers alongside the worksheet below.
 
 | Form Field | Prepared Value / Evidence |
 | --- | --- |
