@@ -55,7 +55,7 @@ jobs:
 
       - name: Build SwiftPQC for Swift CodeQL analysis
         if: matrix.language == 'swift'
-        run: swift build --target SwiftPQC
+        run: swift build --only-use-versions-from-resolved-file --target SwiftPQC
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
