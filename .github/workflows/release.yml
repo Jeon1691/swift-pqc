@@ -42,8 +42,8 @@ jobs:
           MAINTAINER_GPG_FPR: 46A7B0EDD294B3436694CD2620D32BE43A1E3D77
         run: |
           set -euo pipefail
-          git cat-file tag "refs/tags/${TAG}" > /dev/null  # annotated tag object required
-          if git cat-file tag "refs/tags/${TAG}" | grep -q 'BEGIN SSH SIGNATURE'; then
+          tag_object="$(git cat-file tag "refs/tags/${TAG}")"  # annotated tag object required
+          if [[ "$tag_object" == *"BEGIN SSH SIGNATURE"* ]]; then
             git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=docs/keys/allowed_signers tag -v "$TAG"
           else
             GNUPGHOME="$(mktemp -d)"
