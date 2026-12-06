@@ -112,6 +112,53 @@ import commit:
    seed derivation (32-byte `ξ` for ML-DSA-65, 64-byte `d || z` for ML-KEM-768)
    and added public-key reconstruction + `tr`/`t0` consistency validation when
    loading expanded 4,032-byte ML-DSA-65 private keys.
+7. **Best-effort zeroization of per-operation secret intermediates:** Secret
+   values derived during a single operation are wiped with `ConstantTime.wipe`
+   (byte, `Int`, and `UInt64` overloads) at the point where their buffer is
+   uniquely owned, so the wipe reaches the original copy-on-write storage. No
+   lattice equation, encoding, or byte output changed (verified by the NIST ACVP
+   vectors). Per file:
+   - `SwiftKyber/Kyber.swift`: `DeriveKeyPair` wipes its `d` / `z` copies;
+     `ML_KEMKeyGen` / `ML_KEMEncaps` wipe random `d`, `z`, `m`; `G` wipes the
+     64-byte SHA3-512 output after splitting it; `PRF` wipes `seed || N`; new
+     helper `SamplePolyCBDFromPRF` wipes each PRF output after CBD sampling;
+     `K_PKEKeyGen` wipes `d || k`, `sigma`, `s`, `e`, `sHat`, `eHat`;
+     `K_PKEEncrypt` wipes `y`, `e1`, `e2`, `yHat`, `u`, decoded/decompressed `m`,
+     and `v`; `K_PKEDecrypt` wipes decoded `sHat`, `w`, and `Compress_1(w)`;
+     `ML_KEMKeyGen_internal` assembles `dk` in pre-sized storage (no abandoned
+     partial concatenations) and wipes `dkPKE`; `ML_KEMEncaps_internal` wipes
+     `m || H(ek)` and `r`; `ML_KEMDecaps_internal` wipes the `dkPKE` copy, `m'`,
+     `m' || h`, `K'`, `r'`, `z || c`, and the rejection key `K_bar`.
+   - `SwiftKyber/KyberVector.swift`: added `wipe()`; `ByteEncode` pre-sizes its
+     output and wipes per-polynomial chunks; `ByteDecode` wipes per-polynomial
+     input chunk copies.
+   - `SwiftKyber/KyberPolynomial.swift`: added `wipe()`.
+   - `SwiftDilithium/Dilithium.swift`: `KeyGen` / `Sign` wipe random `xi` /
+     `rnd`; `KeyGenInternalExpanded` wipes `xi || k || l`, `rho'`, `K`, `s1`,
+     `s2`, `NTT(s1)`, `t`, `t0`; `validateAndDerivePublicKey` wipes decoded `K`,
+     `s1`, `s2`, `t0`, `NTT(s1)`, `t`, derived `t0`; `SignInternal` wipes decoded
+     `K`, `s1`, `s2`, `t0`, their NTT forms, `mu`, `K || rnd || mu`, `rho''`,
+     and per-attempt `y`, `NTT(y)`, `w`, `w1`, `mu || w1Encode(w1)`, `c`,
+     `NTT(c)`, `c*s1`, `c*s2`, `w - c*s2`, `r0`, `c*t0`, `-c*t0`, the hint
+     input, and rejected `z` / `h` / `c~` (`z` and `h` are only wiped once they
+     hold a candidate, so the first attempt does not copy shared zero buffers); `skEncode`
+     pre-sizes `sk` and wipes packed secret chunks; `skDecode` wipes per-
+     polynomial input chunk copies; `ExpandS` / `ExpandMask` wipe their
+     `rho' || nonce` seeds and `ExpandMask` its XOF output; `RejBoundedPoly`
+     reuses and wipes a single XOF output byte buffer. Concatenations of secrets
+     (`xi || k || l`, `rho' || nonce`) were rewritten from chained `+` to a
+     single `+` so no intermediate array is abandoned unwiped.
+   - `SwiftDilithium/DilithiumPolynomial.swift`, `DilithiumVector.swift`: added
+     `wipe()`.
+   - `Digest/SHA3.swift`: `doReset` now zeroes the Keccak `lanes` and `state` in
+     place (previously `lanes` kept the last permutation output); added `deinit`
+     wiping both.
+   - `Digest/MD.swift`: added `deinit` wiping `buffer` and the sponge state `S`;
+     `digest` pre-sizes and wipes its squeeze buffer `Z`.
+   - `Digest/SHAKE.swift`: `digest` pre-sizes, appends without temporary
+     arrays, and wipes its squeeze buffer `Z`.
+   - `Digest/XOF.swift`: refills the output block buffer in place instead of
+     replacing it, and added `deinit` wiping it.
 
 ## Maintenance Cadence
 

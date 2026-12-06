@@ -75,6 +75,32 @@ enum ConstantTime {
         }
     }
 
+    /// Best-effort zeroization of a mutable `Int` buffer (for example polynomial coefficients).
+    ///
+    /// Like the byte overload, this only reaches the original storage when `ints` is uniquely
+    /// referenced; a shared copy-on-write buffer is copied first and only the copy is zeroed.
+    @inline(never)
+    static func wipe(_ ints: inout [Int]) {
+        zeroize(&ints)
+    }
+
+    /// Best-effort zeroization of a mutable `UInt64` buffer (for example Keccak lanes).
+    @inline(never)
+    static func wipe(_ limbs: inout [UInt64]) {
+        zeroize(&limbs)
+    }
+
+    @inline(never)
+    private static func zeroize<T: FixedWidthInteger>(_ values: inout [T]) {
+        values.withUnsafeMutableBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            for i in 0..<buffer.count {
+                base[i] = 0
+            }
+            optimizationBarrier(UnsafeMutableRawPointer(base), buffer.count * MemoryLayout<T>.stride)
+        }
+    }
+
     @inline(never)
     private static func optimizationBarrier(_ ptr: UnsafeMutableRawPointer, _ count: Int) {
         // Opaque non-inlined function call to discourage dead-store elimination
