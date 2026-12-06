@@ -5,7 +5,8 @@ Reviewed on **2026-12-06** against the official
 and [Gold](https://www.bestpractices.dev/en/criteria/2?details=true&rationale=true)
 criteria for `Jeon1691/swift-pqc`. This register covers all **55 Silver** and
 **23 Gold** criteria. The [public project 17551 entry](https://www.bestpractices.dev/en/projects/17551)
-is authoritative for earned badges (currently **Passing 100%**). The dynamic
+is authoritative for earned badges (**Silver 100%** earned on **2026-12-06**,
+`achieved_silver_at: 2026-12-06T12:41:00Z`, `tiered_percentage: 230`). The dynamic
 badge in `README.md` automatically displays the highest level actually earned.
 Gold is **not** claimed.
 
@@ -32,7 +33,7 @@ Gold is **not** claimed.
 | `governance` | MUST | **Met** — [GOVERNANCE.md](../GOVERNANCE.md) documents project decision-making, maintainer authority, dispute resolution, and MIT licensing rights. |
 | `code_of_conduct` | MUST | **Met** — [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) defines community standards, reporting, and enforcement. |
 | `roles_responsibilities` | MUST | **Met** — [GOVERNANCE.md](../GOVERNANCE.md) explicitly assigns maintainer, release manager, security contact, conduct contact, and contributor responsibilities. |
-| `access_continuity` | MUST | **Maintainer confirmation** — [GOVERNANCE.md](../GOVERNANCE.md) documents the within-one-week emergency custodian and recovery policy without publishing credentials; maintainer personally confirms active custodian custody in project `17551`. |
+| `access_continuity` | MUST | **Met** — On 2026-12-06 the maintainer personally confirmed in [project 17551](https://www.bestpractices.dev/en/projects/17551) that an emergency custodian, necessary administrative access and legal rights, and recovery procedures are established privately to resume issue management, merging, and releases within one week if incapacitated ([GOVERNANCE.md](../GOVERNANCE.md)). |
 | `bus_factor` | SHOULD | **Unmet** — Solo human maintainer (`Jeon1691`); bots and AI tools do not count as a second maintainer ([GOVERNANCE.md](../GOVERNANCE.md)). |
 | `documentation_roadmap` | MUST | **Met** — [ROADMAP.md](../ROADMAP.md) documents the 12-month horizon (December 2026 – December 2027), explicit non-goals, and concrete small contributor tasks. |
 | `documentation_architecture` | MUST | **Met** — [docs/architecture.md](architecture.md) documents module layout, ML-KEM-768 / ML-DSA-65 data flows, OS CSPRNG boundary, trust boundaries, and out-of-scope boundaries. |
@@ -86,7 +87,7 @@ Gold is **not** claimed.
 
 | Criterion | Level | Current Posture |
 | --- | --- | --- |
-| `achieve_silver` | MUST | Pending live save on [project 17551](https://www.bestpractices.dev/en/projects/17551). |
+| `achieve_silver` | MUST | **Met** — Earned on 2026-12-06 in [project 17551](https://www.bestpractices.dev/en/projects/17551). |
 | `bus_factor` | MUST | **Unmet** — Solo human maintainer (`GOVERNANCE.md`). |
 | `contributors_unassociated` | MUST | **Unmet** — Single contributor (`GOVERNANCE.md`). |
 | `copyright_per_file` | MUST | **Met** — Enforced by `scripts/check-source-headers.py` in CI. |
