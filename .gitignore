@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+*.profraw
+coverage/
+.omc/
+Examples/**/.build/
+Examples/**/.swiftpm/
+
+# Python artifacts
+__pycache__/
+*.py[cod]

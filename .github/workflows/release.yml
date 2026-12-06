@@ -1,0 +1,71 @@
+# Copyright the SwiftPQC contributors.
+# SPDX-License-Identifier: MIT
+name: release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Pre-release verification
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check source headers and zero dependencies
+        run: |
+          python3 scripts/check-source-headers.py
+          python3 scripts/check-no-deps.py
+      - name: Build strict concurrency and run Release tests
+        run: |
+          swift build -Xswiftc -strict-concurrency=complete
+          swift test -c release
+      - name: Consumer SPM smoke test
+        run: |
+          cd Examples/SwiftPQCConsumer
+          swift run -c release
+      - name: Verify release notes exist for tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          test -f "docs/releases/${TAG}.md"
+
+  publish:
+    name: Publish GitHub Release
+    needs: [verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create GitHub Release from docs/releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          PRE_FLAG=""
+          if [[ "$TAG" == *-* ]]; then
+            PRE_FLAG="--prerelease"
+          fi
+          gh release create "$TAG" \
+            --title "SwiftPQC $TAG" \
+            --notes-file "docs/releases/${TAG}.md" \
+            $PRE_FLAG

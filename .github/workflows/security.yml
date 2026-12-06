@@ -1,0 +1,49 @@
+# Copyright the SwiftPQC contributors.
+# SPDX-License-Identifier: MIT
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '15 18 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-supply-chain-and-vectors:
+    name: Dependency Gate, Swift 6 Mode, and ACVP Vectors
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check first-party SPDX notices
+        run: python3 scripts/check-source-headers.py
+      - name: Check zero dependencies and forbidden imports
+        run: python3 scripts/check-no-deps.py
+      - name: Verify ACVP vector manifest SHA-256 digests
+        run: |
+          python3 - << 'EOF'
+          import hashlib, json, pathlib, sys
+          vec_dir = pathlib.Path("Tests/SwiftPQCTests/Vectors")
+          manifest = json.loads((vec_dir / "manifest.json").read_text(encoding="utf-8"))
+          for name, meta in manifest["extractedFiles"].items():
+              actual = hashlib.sha256((vec_dir / name).read_bytes()).hexdigest()
+              if actual != meta["sha256"]:
+                  print(f"Vector digest mismatch for {name}: expected {meta['sha256']}, got {actual}", file=sys.stderr)
+                  sys.exit(1)
+          print(f"Verified SHA-256 digests for {len(manifest['extractedFiles'])} ACVP vector files.")
+          EOF
+      - name: Build SwiftPQC in Swift 6 language mode
+        run: swift build --target SwiftPQC -Xswiftc -swift-version -Xswiftc 6
+      - name: Run full Release verification suite
+        run: swift test -c release

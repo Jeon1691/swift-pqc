@@ -1,0 +1,101 @@
+# Copyright the SwiftPQC contributors.
+# SPDX-License-Identifier: MIT
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: Headers & Zero-Dependency Policy
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source copyright and SPDX notices
+        run: python3 scripts/check-source-headers.py
+      - name: Zero external dependency and forbidden-import gate
+        run: python3 scripts/check-no-deps.py
+
+  macos:
+    name: macOS (SwiftPM + Strict Concurrency + Consumer)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain info
+        run: |
+          sw_vers
+          swift --version
+          xcodebuild -version
+      - name: Build with strict concurrency
+        run: swift build -Xswiftc -strict-concurrency=complete
+      - name: Run tests (Release)
+        run: swift test -c release
+      - name: Run tests (Debug)
+        run: swift test
+      - name: Consumer SwiftPM smoke test
+        run: |
+          cd Examples/SwiftPQCConsumer
+          swift run -c release
+
+  ios-simulator:
+    name: iOS Simulator (xcodebuild)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select available iOS Simulator and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for runtime, devices in sorted(data.items(), reverse=True):
+              if 'iOS' not in runtime:
+                  continue
+              for d in devices:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      print(d['udid'])
+                      sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "Using iOS Simulator UDID: $SIM_ID"
+          xcodebuild test -scheme SwiftPQC -destination "platform=iOS Simulator,id=$SIM_ID"
+
+  linux:
+    name: Linux (Swift 6.0 container)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.0-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain info
+        run: swift --version
+      - name: Build with strict concurrency
+        run: swift build -Xswiftc -strict-concurrency=complete
+      - name: Run tests (Release)
+        run: swift test -c release
+      - name: Consumer SwiftPM smoke test
+        run: |
+          cd Examples/SwiftPQCConsumer
+          swift run -c release

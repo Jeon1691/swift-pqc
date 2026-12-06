@@ -1,0 +1,92 @@
+# Security Model and Limitations
+
+To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
+
+## Cryptographic Scope and Trust Boundaries
+
+- **ML-KEM-768 (FIPS 203):** Establishes an IND-CCA2 32-byte shared secret
+  against a recipient's encapsulation (public) key. ML-KEM alone does **not**
+  authenticate the sender; callers needing peer authentication must layer a
+  standard authenticated protocol or signature scheme.
+- **Pure ML-DSA-65 (FIPS 204):** Implements the external Pure ML-DSA interface
+  (`M' = 0x00 || len(ctx) || ctx || M`, optional `context` up to 255 bytes,
+  hedged randomness per signature). Pre-hash mode (`HashML-DSA`) is **not**
+  implemented in v0.1; do not treat pre-hashed digests passed to `signature(for:)`
+  as equivalent to FIPS 204 `HashML-DSA` (they use different domain-separation
+  prefixes `0x00` vs `0x01` and omit hash OID binding).
+- **No silent downgrade or fallback:** `SwiftPQC` never silently switches
+  parameter sets or falls back to classical cryptography.
+
+## Input Validation and Failure Contracts
+
+- **ML-KEM-768 Encapsulation Key (`FIPS 203 §7.2`):** `MLKEM768.PublicKey(rawRepresentation:)`
+  rejects any input whose length is not 1,184 bytes or where any decoded 12-bit
+  coefficient is `>= 3329` (`SwiftPQCError.invalidPublicKeyLength` / `.invalidPublicKey`).
+- **ML-KEM-768 Decapsulation Key (`FIPS 203 §7.3`):** `MLKEM768.PrivateKey(expandedRepresentation:)`
+  rejects invalid length (`!= 2400`), mismatched embedded `H(ek)` hash, or
+  invalid embedded `ek` coefficients.
+- **ML-KEM-768 Implicit Rejection (`FIPS 203 §7.3`):** `decapsulate(_:)` throws
+  `SwiftPQCError.invalidCiphertextLength` if the ciphertext is not 1,088 bytes.
+  For any 1,088-byte ciphertext (including corrupted ciphertexts), it **never
+  throws** and returns the 32-byte pseudorandom implicit rejection secret
+  `J(z || c)` selected via branchless byte-masking.
+- **ML-DSA-65 Keys, Context, and Signatures:**
+  - `MLDSA65.PrivateKey(expandedRepresentation:)` verifies length (4,032 bytes),
+    `s1`/`s2` infinity-norm bounds (`<= 4`), `t0` reconstruction, and embedded
+    `tr == SHAKE256(pk, 64)`.
+  - Context strings longer than 255 bytes throw `SwiftPQCError.invalidContextLength`
+    on signing and return `false` on verification.
+  - Non-canonical hint encodings (duplicate/unsorted indices or non-zero trailing
+    bytes) and truncated signatures return `false` without crashing.
+- **Internal API Isolation:** Deterministic KAT helpers (`encapsulateDeterministic`,
+  `signatureExternal(..., rnd:)`, `signatureInternal`, `Kyber`, `Dilithium`,
+  `MessageDigest`, `SHAKE`, `XOF`) are `internal` and cannot be called by
+  consumers outside `@testable import SwiftPQC`.
+
+## Side-Channel and Key-Lifetime Posture (Pure Swift Limits)
+
+### Mitigations Implemented in v0.1
+- **ML-KEM implicit rejection:** Constant-time XOR accumulator (`ConstantTime.equalMask`)
+  and branchless byte-mask selection (`ConstantTime.select(mask:ifTrue:ifFalse:)`)
+  instead of short-circuiting equality and branching.
+- **Division-free `Kyber.Compress`:** Replaced integer division by `q = 3329`
+  (a known KyberSlash timing vector) with multiply-shift arithmetic verified
+  bit-exact across all `x in 0..<3329` and `d in 1..<12`.
+- **Thread safety:** Eliminated shared mutable hash instances (`Kyber` allocates
+  local `MessageDigest`/`SHAKE` instances per call); all public types conform to
+  `Sendable`.
+- **Memory & logging hygiene:** Private keys and `SharedSecret` wrap immutable
+  `SecretBox` storage (preventing secret duplication across Swift value copies
+  and performing best-effort zeroization in `deinit`), redact `description` /
+  `debugDescription` as `<redacted>`, and omit default `Equatable` on private
+  keys (`SharedSecret` uses constant-time `==`).
+
+### Explicit Pure-Swift Limitations (Not Guaranteed)
+- **Compiler optimizations:** Swift / LLVM provides no language-level guarantee
+  that arithmetic, array indexing, or `ConstantTime.wipe` will remain strictly
+  constant-time or immune to Dead-Store Elimination across all compiler versions
+  and target architectures.
+- **ARC & `Data` copies:** Copying secret material into `Foundation.Data` (for
+  example via `.seedRepresentation`, `.expandedRepresentation`, or
+  `.rawRepresentation`) creates caller-owned heap buffers outside `SecretBox`'s
+  lifetime; prefer `SharedSecret.withUnsafeBytes` where possible.
+- **Hardware / microarchitectural leakage:** Power, EM, cache-timing, and
+  speculative-execution side channels are outside the guarantees of an unaudited
+  pure-Swift library.
+- **Production recommendation:** Do not use `SwiftPQC` v0.1 to protect
+  production keys or real assets prior to an independent audit. On iOS 26+ and
+  macOS 26+, prefer Apple's native `CryptoKit` / `SecureEnclave` APIs.
+
+## Randomness
+
+Key generation, ML-KEM encapsulation, and hedged ML-DSA signing obtain entropy
+from Swift's `SystemRandomNumberGenerator` (backed by `arc4random_buf` on Apple
+platforms and `getrandom` / `/dev/urandom` on Linux).
+
+## App Store Export Compliance
+
+Shipping a pure-Swift third-party cryptographic implementation inside an Apple
+app bundle differs from relying exclusively on Apple OS frameworks (`CryptoKit`
+/ `Security`). App developers distributing through App Store Connect should
+verify their `ITSAppUsesNonExemptEncryption` and EAR/export-compliance
+obligations before release.

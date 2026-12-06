@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright the SwiftPQC contributors.
+# SPDX-License-Identifier: MIT
+# Reject commits that violate source header or zero-dependency checks.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+python3 scripts/check-source-headers.py
+python3 scripts/check-no-deps.py
