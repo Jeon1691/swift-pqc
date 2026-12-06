@@ -29,66 +29,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run Swift tests with code coverage and export Sonar XML
+      - name: Run Swift tests with code coverage
         run: |
           swift test --only-use-versions-from-resolved-file --enable-code-coverage
-          CODECOV_JSON="$(swift test --show-codecov-path)"
-          python3 - "$CODECOV_JSON" sonar-coverage.xml << 'EOF'
-          import json
-          import pathlib
-          import sys
-          import xml.etree.ElementTree as ET
+          cp "$(swift test --show-codecov-path)" swift-codecov.json
 
-          codecov_path = pathlib.Path(sys.argv[1])
-          out_path = pathlib.Path(sys.argv[2])
-          repo_root = pathlib.Path.cwd().resolve()
-
-          data = json.loads(codecov_path.read_text(encoding="utf-8"))
-          root_el = ET.Element("coverage", version="1")
-
-          for file_entry in data["data"][0]["files"]:
-              file_path = pathlib.Path(file_entry["filename"])
-              try:
-                  rel = file_path.resolve().relative_to(repo_root).as_posix()
-              except ValueError:
-                  continue
-              if not rel.startswith("Sources/SwiftPQC/"):
-                  continue
-              src_lines = file_path.read_text(encoding="utf-8").splitlines()
-              line_counts = {}
-              prev = None
-              for seg in file_entry.get("segments", []):
-                  line, col, count, has_count, is_entry = seg[0], seg[1], seg[2], seg[3], seg[4]
-                  is_gap = seg[5] if len(seg) > 5 else False
-                  if prev is not None:
-                      p_line, p_count, p_has, p_gap = prev
-                      if p_has and not p_gap:
-                          end_line = line if col > 1 else line - 1
-                          for ln in range(p_line, end_line + 1):
-                              line_counts[ln] = max(line_counts.get(ln, 0), p_count)
-                  if has_count and not is_gap and is_entry:
-                      line_counts[line] = max(line_counts.get(line, 0), count)
-                  prev = (line, count, has_count, is_gap)
-
-              file_el = ET.SubElement(root_el, "file", path=rel)
-              for ln in sorted(line_counts):
-                  if 1 <= ln <= len(src_lines) and src_lines[ln - 1].strip():
-                      ET.SubElement(
-                          file_el,
-                          "lineToCover",
-                          lineNumber=str(ln),
-                          covered="true" if line_counts[ln] > 0 else "false",
-                      )
-
-          ET.indent(root_el, space="  ")
-          ET.ElementTree(root_el).write(out_path, encoding="utf-8", xml_declaration=True)
-          EOF
-
-      - name: Upload Sonar generic coverage report
+      - name: Upload Swift llvm-cov JSON report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sonar-coverage
-          path: sonar-coverage.xml
+          name: swift-codecov
+          path: swift-codecov.json
           retention-days: 1
 
   sonarcloud:
@@ -123,8 +73,12 @@ jobs:
         if: steps.creds.outputs.enabled == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sonar-coverage
+          name: swift-codecov
           path: .
+
+      - name: Convert llvm-cov JSON to Sonar Generic Coverage XML
+        if: steps.creds.outputs.enabled == 'true'
+        run: python3 scripts/llvm-cov-to-sonar.py
 
       - name: SonarQube Cloud Scan
         if: steps.creds.outputs.enabled == 'true'
@@ -176,8 +130,12 @@ jobs:
         if: steps.creds.outputs.enabled == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sonar-coverage
+          name: swift-codecov
           path: .
+
+      - name: Convert llvm-cov JSON to Sonar Generic Coverage XML
+        if: steps.creds.outputs.enabled == 'true'
+        run: python3 scripts/llvm-cov-to-sonar.py
 
       - name: SonarQube Server Scan
         if: steps.creds.outputs.enabled == 'true'
