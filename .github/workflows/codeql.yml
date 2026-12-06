@@ -38,7 +38,7 @@ jobs:
             runner: ubuntu-latest
             build-mode: none
           - language: swift
-            runner: macos-latest
+            runner: macos-26
             build-mode: manual
 
     steps:
@@ -55,7 +55,11 @@ jobs:
 
       - name: Build SwiftPQC for Swift CodeQL analysis
         if: matrix.language == 'swift'
-        run: swift build --only-use-versions-from-resolved-file --target SwiftPQC
+        run: |
+          find Sources/SwiftPQC -name '*.swift' -print0 | sort -z | xargs -0 \
+            swiftc -sdk "$(xcrun --show-sdk-path)" \
+            -parse-as-library -whole-module-optimization \
+            -module-name SwiftPQC -emit-object -o "${RUNNER_TEMP}/SwiftPQC.o"
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
