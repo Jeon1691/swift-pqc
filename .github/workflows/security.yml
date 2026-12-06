@@ -95,7 +95,8 @@ jobs:
           cd Examples/SwiftPQCConsumer
           swift build --only-use-versions-from-resolved-file -c release
           BIN=".build/release/SwiftPQCConsumer"
-          readelf -h "$BIN" | grep -q "Type:.*DYN"
-          readelf -l "$BIN" | grep -q "GNU_RELRO"
-          readelf -l "$BIN" | grep -A1 "GNU_STACK" | grep -qv "RWE"
+          READELF="$(command -v readelf || command -v llvm-readelf)"
+          "$READELF" -h "$BIN" | grep -q "Type:.*DYN"
+          "$READELF" -l "$BIN" | grep -q "GNU_RELRO"
+          "$READELF" -l "$BIN" | grep -A1 "GNU_STACK" | grep -qv "RWE"
           echo "Verified Linux ELF hardening: ET_DYN (PIE), GNU_RELRO, non-executable GNU_STACK."

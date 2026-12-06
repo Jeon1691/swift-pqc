@@ -10,8 +10,8 @@ WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 mkdir -p "$WORK_DIR/build-a" "$WORK_DIR/build-b"
-git -C "$ROOT_DIR" archive HEAD | tar -x -C "$WORK_DIR/build-a"
-git -C "$ROOT_DIR" archive HEAD | tar -x -C "$WORK_DIR/build-b"
+git -c "safe.directory=$ROOT_DIR" -C "$ROOT_DIR" archive HEAD | tar -x -C "$WORK_DIR/build-a"
+git -c "safe.directory=$ROOT_DIR" -C "$ROOT_DIR" archive HEAD | tar -x -C "$WORK_DIR/build-b"
 
 OS_NAME="$(uname -s)"
 SDK_ARGS=()
