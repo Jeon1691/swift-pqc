@@ -52,6 +52,24 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
 - **Division-free `Kyber.Compress`:** Replaced integer division by `q = 3329`
   (a known KyberSlash timing vector) with multiply-shift arithmetic verified
   bit-exact across all `x in 0..<3329` and `d in 1..<12`.
+- **Branch-free `Kyber.Decompress`:** Decapsulation re-encrypts the decrypted
+  message `m'`, so `Decompress` now uses `floor((q * y + 2^(d-1)) / 2^d)` instead
+  of branching on secret bits ("clangover" class). The `Kyber` modular helpers
+  use sign masks and `SamplePolyCBD` uses `nonzeroBitCount` instead of a lookup
+  table.
+- **Division-free, branch-free ML-DSA rounding:** `Decompose` (and therefore
+  `HighBits`, `LowBits`, `MakeHint`) and `Power2Round` use the pq-crystals
+  reference multiply-shift formulas instead of run-time division by `2 * gamma2`
+  and secret-dependent branches. Every signing attempt runs them on `w` and
+  `w - c*s2`, so the old code leaked through `sdiv` latency and branches.
+  Bit-exact equivalence is checked for every `r+ in 0..<q` and all three
+  parameter sets. `modQ` and `modPMQ` (used by `checkNorm` on secret values)
+  correct signs with masks. Reductions modulo the constant `q` rely on the
+  optimizer turning `% q` into multiply-high arithmetic: unoptimized (`-Onone`,
+  Debug) builds still emit hardware division there, so ship Release builds.
+  The remaining run-time divisions in the optimized arm64 build
+  (`UseHint` in verification, byte decoding, `w1Encode` and SHA-3 padding) act
+  only on public values or lengths.
 - **Thread safety:** Eliminated shared mutable hash instances (`Kyber` allocates
   local `MessageDigest`/`SHAKE` instances per call); all public types conform to
   `Sendable`.
@@ -60,12 +78,37 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   and performing best-effort zeroization in `deinit`), redact `description` /
   `debugDescription` as `<redacted>`, and omit default `Equatable` on private
   keys (`SharedSecret` uses constant-time `==`).
+- **Per-operation secret intermediates (best-effort):** ML-KEM key generation,
+  encapsulation, and decapsulation wipe their copies of `d`, `z`, `m`, `sigma`,
+  `r` / `r'`, the decoded secret vector `s_hat`, the decrypted message `m'`, the
+  `G` / `J` outputs (`K'`, implicit-rejection key), the noise vectors, and the
+  hash inputs that contain them. ML-DSA key generation, expanded-key validation,
+  and signing wipe `rho'`, `K`, decoded `s1` / `s2` / `t0` and their NTT forms,
+  `t`, `mu`, `rnd`, the per-attempt mask `y`, `w`, `w1`, the challenge input,
+  `c`, `c*s1`, `c*s2`, `c*t0`, and rejected `z` / hint / challenge candidates. Polynomial and vector intermediates are
+  zeroed through `ConstantTime.wipe` overloads for `[Int]` / `[UInt64]`.
+- **Keccak state hygiene:** SHA3 / SHAKE resets zero the Keccak lanes and sponge
+  state in place, and SHA3, `MessageDigest`, and XOF instances wipe their lanes,
+  sponge state, and output buffers in `deinit` (XOF has no reset; its buffer is
+  wiped only on deallocation). Squeeze buffers are pre-sized so
+  growth never abandons partially filled copies of hash output.
 
 ### Explicit Pure-Swift Limitations (Not Guaranteed)
 - **Compiler optimizations:** Swift / LLVM provides no language-level guarantee
   that arithmetic, array indexing, or `ConstantTime.wipe` will remain strictly
   constant-time or immune to Dead-Store Elimination across all compiler versions
   and target architectures.
+- **Zeroization is best-effort:** Swift arrays are copy-on-write, so
+  `ConstantTime.wipe` only reaches the original storage when the array is
+  uniquely referenced at the point of the wipe; if another reference exists, it
+  copies the buffer first and zeroes only the copy. SwiftPQC places wipes where
+  ownership is unique, but ARC retain/release ordering, compiler-inserted
+  temporaries, register spills, and stack copies are outside its control, and
+  the optimizer may still elide stores it can prove dead. Temporaries created
+  inside polynomial / vector / matrix arithmetic operators (unreduced NTT-domain
+  products, matrix-vector partial sums, and operands of chained expressions such
+  as `(A * s1_hat).INTT()` before `+ s2`) are not individually wiped; they are
+  short-lived but remain in freed heap memory until reused.
 - **ARC & `Data` copies:** Copying secret material into `Foundation.Data` (for
   example via `.seedRepresentation`, `.expandedRepresentation`, or
   `.rawRepresentation`) creates caller-owned heap buffers outside `SecretBox`'s

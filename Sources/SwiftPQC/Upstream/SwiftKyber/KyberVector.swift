@@ -34,9 +34,14 @@ struct KyberVector: Equatable, Sendable {
     
     func ByteEncode(_ d: Int) -> Bytes {
         assert(0 < d && d <= 12)
+        // Pre-size the output so appends never reallocate (and abandon partial copies of
+        // secret encodings), and wipe each per-polynomial chunk once it has been appended.
         var x: Bytes = []
+        x.reserveCapacity(self.n * (d << 5))  // ByteEncode_d emits 32 * d bytes per polynomial
         for i in 0 ..< self.n {
-            x += self[i].ByteEncode(d)
+            var chunk = self[i].ByteEncode(d)
+            x += chunk
+            ConstantTime.wipe(&chunk)
         }
         return x
     }
@@ -47,7 +52,9 @@ struct KyberVector: Equatable, Sendable {
         var v = KyberVector(n)
         var from = 0
         for i in 0 ..< n {
-            v[i] = KyberPolynomial(Kyber.ByteDecode(Bytes(x[from ..< from + step]), d))
+            var chunk = Bytes(x[from ..< from + step])
+            v[i] = KyberPolynomial(Kyber.ByteDecode(chunk, d))
+            ConstantTime.wipe(&chunk)
             from += step
         }
         return v
@@ -101,6 +108,13 @@ extension KyberVector {
         }
         set {
             self.polynomials[i] = newValue
+        }
+    }
+
+    /// Best-effort zeroization of every secret polynomial in place (SwiftPQC local patch).
+    mutating func wipe() {
+        for i in self.polynomials.indices {
+            self.polynomials[i].wipe()
         }
     }
 }

@@ -21,6 +21,10 @@ class XOFimpl {
         self.buffer = Bytes(self.sha3.S[0 ..< self.sha3.buffer.count])
         self.ndx = 0
     }
+
+    deinit {
+        ConstantTime.wipe(&self.buffer)
+    }
     
     func read(_ length: Int) -> Bytes {
         var x = Bytes(repeating: 0, count: length)
@@ -32,7 +36,15 @@ class XOFimpl {
         for i in 0 ..< x.count {
             if self.ndx == self.buffer.count {
                 self.sha3.doBuffer()
-                self.buffer = Bytes(self.sha3.S[0 ..< self.buffer.count])
+                // Refill the output buffer in place rather than replacing it, so the previous
+                // block of XOF output is overwritten instead of being freed unwiped.
+                self.sha3.S.withUnsafeBufferPointer { src in
+                    self.buffer.withUnsafeMutableBufferPointer { dst in
+                        for j in 0 ..< dst.count {
+                            dst[j] = src[j]
+                        }
+                    }
+                }
                 self.ndx = 0
             }
             x[i] = self.buffer[self.ndx]

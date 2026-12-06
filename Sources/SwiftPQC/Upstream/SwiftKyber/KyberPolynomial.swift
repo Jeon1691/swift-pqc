@@ -178,4 +178,9 @@ extension KyberPolynomial {
             self.coefficients[i] = newValue
         }
     }
+
+    /// Best-effort zeroization of secret coefficients (SwiftPQC local patch).
+    mutating func wipe() {
+        ConstantTime.wipe(&self.coefficients)
+    }
 }

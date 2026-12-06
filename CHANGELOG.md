@@ -9,6 +9,23 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
 
 ## [Unreleased]
 
+### Security
+- ML-KEM-768: `Kyber.Decompress` no longer branches on the decrypted message bits
+  during decapsulation re-encryption (timing side channel, "clangover" class).
+  `addModQ` / `subModQ` / `reduceModQ` and `SamplePolyCBD` are branch-free and
+  table-free.
+- ML-DSA-65: `Decompose`, `HighBits`, `LowBits`, `MakeHint` and `Power2Round` no
+  longer use run-time division by `2 * gamma2` or secret-dependent branches during
+  signing (timing side channel, KyberSlash class). `modQ` and `modPMQ` (used by
+  `checkNorm` on secret values) use sign masks. Outputs are unchanged.
+- Best-effort zeroization of per-operation secret intermediates: ML-KEM-768 keygen / encapsulation / decapsulation (`d`, `z`, `m`, `sigma`, `r`, decoded `s_hat`, `m'`, `K'`, implicit-rejection key, noise vectors), ML-DSA-65 keygen / expanded-key validation / signing (`rho'`, `K`, `s1`, `s2`, `t0` and NTT forms, `mu`, `rnd`, `y`, `w`, rejected candidates and their challenges), and Keccak lanes / sponge state on reset and deallocation, and XOF buffers on deallocation. Adds `ConstantTime.wipe` overloads for `[Int]` and `[UInt64]` and internal polynomial / vector `wipe()` helpers. No public API or byte output changes. See `docs/security.md` for copy-on-write / ARC / optimizer limits.
+
+### Added
+- `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic
+  against the FIPS 203 / FIPS 204 reference formulations (exhaustive for
+  `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,
+  `subModQ` and `reduceModQ`; seeded random sampling for `MakeHint`).
+
 ### Changed
 - CI: OpenSSL 3.5+ is installed on macOS and interop tests fail (instead of skipping) when `SWIFTPQC_REQUIRE_INTEROP=1`; a `macos-26` job requires CryptoKit interop via `SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP=1`.
 - Release workflow now gates on tag ancestry of `main`, tag signature verification, warnings-as-errors macOS build, full tests, and a Linux container test run.

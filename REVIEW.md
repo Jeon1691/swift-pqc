@@ -25,8 +25,10 @@ conventions for `SwiftPQC`.
      length (`!= 1088`). For any 1,088-byte ciphertext (including corrupted
      inputs), it must **never throw** and must return the 32-byte implicit
      rejection secret selected via `ConstantTime.equalMask` + `ConstantTime.select`.
-   - Do not reintroduce integer division by `q = 3329` in `Kyber.Compress` or
-     short-circuiting equality / branches in `ML_KEMDecaps_internal`.
+   - Do not reintroduce integer division by `q = 3329` in `Kyber.Compress`,
+     secret-dependent branches in `Kyber.Decompress` / `addModQ` / `subModQ` /
+     `reduceModQ`, table lookups in `SamplePolyCBD`, or short-circuiting
+     equality / branches in `ML_KEMDecaps_internal`.
 
 3. **FIPS 204 (Pure ML-DSA-65) conformance:**
    - Public signing/verification must use the FIPS 204 external Pure interface
@@ -36,6 +38,10 @@ conventions for `SwiftPQC`.
    - `MLDSA65.PrivateKey(expandedRepresentation:)` must validate length
      (4,032 bytes), `s1`/`s2` infinity-norm bounds (`<= 4`), `t0`
      reconstruction, and `tr == SHAKE256(pk, 64)`.
+   - Do not reintroduce run-time division by `2 * gamma2` or branches on
+     coefficient values in `Dilithium.Decompose`, `HighBits`, `LowBits`,
+     `MakeHint`, `Power2Round`, `modQ` or `modPMQ`; `ConstantTimeArithmeticTests` must
+     keep proving bit-exact equivalence with the FIPS 204 definitions.
    - Never expose deterministic signing or `*_internal` / `Kyber` / `Dilithium` /
      `MessageDigest` / `SHAKE` / `XOF` symbols as `public`.
 
@@ -73,3 +79,7 @@ conventions for `SwiftPQC`.
 - `Sources/SwiftPQC/Upstream/SwiftKyber/Kyber.swift` uses `(((x << d) + 1664) * 20_642_679) >> 36`
   in `Compress` intentionally to avoid variable-time division by `3329`; bit-exact
   equivalence is exhaustively verified in `SecurityBoundaryTests`.
+- `Sources/SwiftPQC/Upstream/SwiftDilithium/Dilithium.swift` uses the pq-crystals
+  reference multiply-shift constants (`1025 >> 22`, `11275 >> 24`) in `Decompose`
+  instead of dividing by `2 * gamma2`; `ConstantTimeArithmeticTests` checks every
+  `r+ in 0..<q` against the FIPS 204 definition for all parameter sets.

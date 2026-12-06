@@ -20,11 +20,18 @@ class SHA3: MDImplementation {
         self.state = Bytes(repeating: 0, count: 200)
         self.lanes = Limbs(repeating: 0, count: 25)
     }
+
+    deinit {
+        ConstantTime.wipe(&self.lanes)
+        ConstantTime.wipe(&self.state)
+    }
     
     func doReset(_ hw: inout Words, _ hl: inout Limbs) {
         assert(hw.count == 0)
         assert(hl.count == 0)
-        self.state = Bytes(repeating: 0, count: 200)
+        // Zero the Keccak lanes and state in place so a reset leaves no absorbed secret material.
+        ConstantTime.wipe(&self.lanes)
+        ConstantTime.wipe(&self.state)
     }
     
     func toLanes(_ buffer: inout Bytes) {

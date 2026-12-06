@@ -27,9 +27,14 @@ struct SHAKEimpl {
         
         assert(self.sha3.totalBytes % self.sha3.buffer.count == 0)
 
+        // Pre-size Z (whole rate-sized blocks) so appends never reallocate and abandon
+        // unwiped partial copies of the output; Z is wiped after the result is copied out.
+        let rate = self.sha3.buffer.count
         var Z: Bytes = []
+        Z.reserveCapacity(((n + rate - 1) / rate) * rate)
+        defer { ConstantTime.wipe(&Z) }
         while Z.count < n {
-            Z += Bytes(self.sha3.S[0 ..< self.sha3.buffer.count])
+            Z.append(contentsOf: self.sha3.S[0 ..< rate])
             self.sha3.doBuffer()
         }
         self.sha3.reset()
