@@ -93,7 +93,9 @@ struct Dilithium: Sendable {
     // (`%` compiles to hardware division at `-Onone`). Exact Barrett reduction: shifting x by
     // the multiple-of-Q bias makes it non-negative and below 2^47, and the full-width product
     // with ceil(2^70 / Q) shifted right by 70 is exactly floor(u / Q) for every such u
-    // (Granlund-Montgomery: u * (M * Q - 2^70) < 2^47 * Q < 2^70).
+    // (Granlund-Montgomery: u * (M * Q - 2^70) < 2^47 * Q < 2^70). At `-Onone`
+    // `multipliedFullWidth` is an out-of-line standard-library call, a single 64x64->128
+    // multiply (`umulh` on arm64, `mul` on x86_64).
     static func modQ(_ x: Int) -> Int {
         assert(-(Dilithium.Q * Dilithium.Q) < x && x < Dilithium.Q * Dilithium.Q)
         let u = UInt64(truncatingIfNeeded: x &+ Dilithium.barrettBias)
@@ -103,7 +105,7 @@ struct Dilithium: Sendable {
     }
 
     // r mod± Q in [-(Q - 1) / 2, (Q - 1) / 2]. Used by `checkNorm` on secret-dependent
-    // values (r0, c*t0) during signing, so both corrections are sign masks, not branches.
+    // values (r0, c*t0) during signing, so the correction is a sign mask, not a branch.
     // Division-free via `modQ` (t in [0, Q)), so only the upper correction can apply.
     static func modPMQ(_ r: Int) -> Int {
         var t = Dilithium.modQ(r)
@@ -803,17 +805,19 @@ struct Dilithium: Sendable {
     /// Barrett-style multiplier and shift approximating division by (2 * gamma2) / 2^7 = 1488.
     static let decomposeQ88Multiplier = 11275
     static let decomposeQ88Shift = 24
-    /// Largest valid r1 (m - 1); the wrap-around value m maps back to 0 (FIPS 204 Algorithm 36).
     /// Exact Barrett reduction constants for `modQ` (see its comment): Q^2 is a multiple of Q
-    /// that lifts every input |x| < Q^2 into [0, 2 * Q^2), which is below 2^47.
+    /// that lifts every input |x| < Q^2 into [0, 2 * Q^2).
     static let barrettBias = Dilithium.Q * Dilithium.Q
-    /// 70 = 47 input bits + 23 bits of Q, the shift that makes the reciprocal exact.
-    static let barrettShift = 70
+    /// Lifted inputs are below 2 * Q^2 < 2^47.
+    static let barrettInputBits = 47
+    /// Input bits + bits of Q (23): the shift that makes the reciprocal exact.
+    static let barrettShift = barrettInputBits + (Int.bitWidth - Dilithium.Q.leadingZeroBitCount)
     /// ceil(2^70 / Q); `ConstantTimeArithmeticTests` checks M * Q - 2^70 is in [0, Q).
     static let barrettMultiplier: UInt64 = 140_875_044_847_699
     /// floor(b / 5) == (b * 205) >> 10 for 0 <= b < 15 (pq-crystals `rej_eta`).
     static let halfByteDiv5Multiplier = 205
     static let halfByteDiv5Shift = 10
+    /// Largest valid r1 (m - 1); the wrap-around value m maps back to 0 (FIPS 204 Algorithm 36).
     static let decomposeQ32MaxHigh = (Dilithium.Q - 1) / (2 * gamma2Q32) - 1
     static let decomposeQ88MaxHigh = (Dilithium.Q - 1) / (2 * gamma2Q88) - 1
 

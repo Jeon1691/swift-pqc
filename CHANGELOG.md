@@ -18,11 +18,11 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   longer use run-time division by `2 * gamma2` or secret-dependent branches during
   signing (timing side channel, KyberSlash class). `modQ` and `modPMQ` (used by
   `checkNorm` on secret values) use sign masks. Outputs are unchanged.
-- Secret arithmetic is division-free and branch-free in unoptimized (Debug)
-  builds too: `modQ` / `modPMQ` use exact Barrett reduction instead of `% q`,
+- Secret arithmetic no longer depends on the optimizer to avoid hardware
+  division: `modQ` / `modPMQ` use exact Barrett reduction instead of `% q`,
   `CoeffFromHalfByte` avoids `b % 5` while sampling `s1` / `s2`, and
-  `Kyber.ByteEncode` and `SampleInBall` no longer branch on secret bits.
-  Outputs are unchanged.
+  `Kyber.ByteEncode` and `SampleInBall` no longer use `? :` on secret bits, so
+  unoptimized (Debug) builds do not branch there. Outputs are unchanged.
 - Best-effort zeroization of per-operation secret intermediates: ML-KEM-768 keygen / encapsulation / decapsulation (`d`, `z`, `m`, `sigma`, `r`, decoded `s_hat`, `m'`, `K'`, implicit-rejection key, noise vectors), ML-DSA-65 keygen / expanded-key validation / signing (`rho'`, `K`, `s1`, `s2`, `t0` and NTT forms, `mu`, `rnd`, `y`, `w`, rejected candidates and their challenges), and Keccak lanes / sponge state on reset and deallocation, and XOF buffers on deallocation. Adds `ConstantTime.wipe` overloads for `[Int]` and `[UInt64]` and internal polynomial / vector `wipe()` helpers. No public API or byte output changes. See `docs/security.md` for copy-on-write / ARC / optimizer limits.
 
 - Zeroization now goes through a single `@inline(never) @_optimize(none)`
@@ -36,8 +36,9 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   pointer, or if any `wipe` or the `SecretBox`/`SHA3`/`XOFimpl`/`MessageDigest` deinit drops a wipe or stops
   reaching it. It mutates the IR first to prove each of these checks can fail.
 - `scripts/check-secret-arithmetic.py` (macOS and Linux CI, `-Onone`, `-O` and
-  `-Osize`): fails if a secret-arithmetic routine in ML-KEM or ML-DSA contains a
-  division or remainder instruction.
+  `-Osize`): fails if a listed secret-arithmetic routine in ML-KEM or ML-DSA, or
+  an ML-KEM / ML-DSA function it calls, divides (instruction or standard-library
+  division API).
 - `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic
   against the FIPS 203 / FIPS 204 reference formulations (exhaustive for
   `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,

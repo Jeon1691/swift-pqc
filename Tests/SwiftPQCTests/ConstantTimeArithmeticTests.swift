@@ -209,12 +209,18 @@ final class ConstantTimeArithmeticTests: XCTestCase {
         XCTAssertEqual(product.high, 1 << (Dilithium.barrettShift - UInt64.bitWidth))
         XCTAssertLessThan(product.low, UInt64(Dilithium.Q))
         // Every lifted input stays below 2^47, the bound the exactness argument needs.
-        XCTAssertLessThan(2 * Dilithium.barrettBias, 1 << 47)
+        XCTAssertLessThan(2 * Dilithium.barrettBias, 1 << Dilithium.barrettInputBits)
+        XCTAssertEqual(Dilithium.barrettShift, 70)
     }
 
     func testDilithiumModQMatchesReferenceAcrossFullDomain() {
         var mismatches = 0
         let bound = Dilithium.Q * Dilithium.Q - 1
+        // Both domain ends: x = Q^2 - 1 lifts to u = 2 * Q^2 - 1, the largest error term.
+        for r in [-bound, -bound + 1, bound - 1, bound] {
+            if Dilithium.modQ(r) != ((r % Dilithium.Q) + Dilithium.Q) % Dilithium.Q { mismatches += 1 }
+            if Dilithium.modPMQ(r) != Self.referenceModPMQ(r) { mismatches += 1 }
+        }
         // Residue-class boundaries around multiples of Q at the ends of the domain.
         for k in [-(Dilithium.Q - 1), -1, 0, 1, Dilithium.Q - 1] {
             for delta in -2...2 {
