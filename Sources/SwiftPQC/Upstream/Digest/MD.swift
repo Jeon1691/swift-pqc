@@ -17,61 +17,22 @@ protocol MDImplementation {
 }
 
 /// Unsigned 8 bit value
-public typealias Byte = UInt8
+typealias Byte = UInt8
 
 /// Array of unsigned 8 bit values
-public typealias Bytes = [UInt8]
+typealias Bytes = [UInt8]
 
-/// The MessageDigest class
-public class MessageDigest {
+/// The MessageDigest class (SHA3 subset for SwiftPQC)
+final class MessageDigest {
 
     /// The message digest algorithms
-    public enum Kind: CaseIterable {
-        
-        /// SHA1 Message Digest
-        case SHA1
+    enum Kind: CaseIterable {
 
-        /// SHA2-224 Message Digest
-        case SHA2_224
-
-        /// SHA2-256 Message Digest
-        case SHA2_256
-        
-        /// SHA2-384 Message Digest
-        case SHA2_384
-        
-        /// SHA2-512 Message Digest
-        case SHA2_512
-        
-        /// SHA2-512/224 Message Digest
-        case SHA2_512_224
-        
-        /// SHA2-512/256 Message Digest
-        case SHA2_512_256
-        
-        /// SHA3-224 Message Digest
-        case SHA3_224
-        
         /// SHA3-256 Message Digest
         case SHA3_256
-        
-        /// SHA3-384 Message Digest
-        case SHA3_384
-        
+
         /// SHA3-512 Message Digest
         case SHA3_512
-    }
-
-    
-    enum Kind512 {
-        // SHA2-384 Message Digest
-        case SHA2_384
-        // SHA2-512 Message Digest
-        case SHA2_512
-        // SHA2-512/224 Message Digest
-        case SHA2_512_224
-        // SHA2-512/256 Message Digest
-        case SHA2_512_256
     }
 
     let impl: MDImplementation
@@ -104,85 +65,13 @@ public class MessageDigest {
     ///
     /// - Parameters:
     ///   - kind: The message digest kind
-    public init(_ kind: Kind) {
+    init(_ kind: Kind) {
         switch kind {
-        case .SHA1:
-            self.impl = SHA1()
-            self.keccak = false
-            self.digestLength = 20
-            self.buffer = Bytes(repeating: 0, count: 64)
-            self.hw = Words(repeating: 0, count: 5)
-            self.hl = Limbs(repeating: 0, count: 0)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_224:
-            self.impl = SHA2_256(true)
-            self.keccak = false
-            self.digestLength = 28
-            self.buffer = Bytes(repeating: 0, count: 64)
-            self.hw = Words(repeating: 0, count: 8)
-            self.hl = Limbs(repeating: 0, count: 0)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_256:
-            self.impl = SHA2_256(false)
-            self.keccak = false
-            self.digestLength = 32
-            self.buffer = Bytes(repeating: 0, count: 64)
-            self.hw = Words(repeating: 0, count: 8)
-            self.hl = Limbs(repeating: 0, count: 0)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_384:
-            self.impl = SHA2_512(.SHA2_384)
-            self.keccak = false
-            self.digestLength = 48
-            self.buffer = Bytes(repeating: 0, count: 128)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 8)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_512:
-            self.impl = SHA2_512(.SHA2_512)
-            self.keccak = false
-            self.digestLength = 64
-            self.buffer = Bytes(repeating: 0, count: 128)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 8)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_512_224:
-            self.impl = SHA2_512(.SHA2_512_224)
-            self.keccak = false
-            self.digestLength = 28
-            self.buffer = Bytes(repeating: 0, count: 128)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 8)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA2_512_256:
-            self.impl = SHA2_512(.SHA2_512_256)
-            self.keccak = false
-            self.digestLength = 32
-            self.buffer = Bytes(repeating: 0, count: 128)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 8)
-            self.S = Bytes(repeating: 0, count: 0)
-        case .SHA3_224:
-            self.impl = SHA3()
-            self.keccak = true
-            self.digestLength = 28
-            self.buffer = Bytes(repeating: 0, count: 144)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 0)
-            self.S = Bytes(repeating: 0, count: 200)
         case .SHA3_256:
             self.impl = SHA3()
             self.keccak = true
             self.digestLength = 32
             self.buffer = Bytes(repeating: 0, count: 136)
-            self.hw = Words(repeating: 0, count: 0)
-            self.hl = Limbs(repeating: 0, count: 0)
-            self.S = Bytes(repeating: 0, count: 200)
-        case .SHA3_384:
-            self.impl = SHA3()
-            self.keccak = true
-            self.digestLength = 48
-            self.buffer = Bytes(repeating: 0, count: 104)
             self.hw = Words(repeating: 0, count: 0)
             self.hl = Limbs(repeating: 0, count: 0)
             self.S = Bytes(repeating: 0, count: 200)
@@ -204,13 +93,13 @@ public class MessageDigest {
     // MARK: Stored properties
     
     /// The digest length
-    public internal(set) var digestLength: Int
+    var digestLength: Int
 
 
     // MARK: Methods
 
     /// Resets `self` to its original state
-    public func reset() {
+    func reset() {
         for i in 0 ..< self.buffer.count {
             self.buffer[i] = 0
         }
@@ -226,7 +115,7 @@ public class MessageDigest {
     ///
     /// - Parameters:
     ///   - data: Data to digest
-    public func update(_ data: Bytes) {
+    func update(_ data: Bytes) {
         var remaining = data.count
         var ndx = 0
         while remaining > 0 {
@@ -257,7 +146,7 @@ public class MessageDigest {
     /// - Parameters:
     ///   - data: Data to digest before the digest value is computed, default is an empty array
     /// - Returns: The digest value
-    public func digest(_ data: Bytes = []) -> Bytes {
+    func digest(_ data: Bytes = []) -> Bytes {
         self.update(data)
         var md = Bytes(repeating: 0, count: self.digestLength)
         update(self.impl.padding(self.totalBytes, self.buffer.count))

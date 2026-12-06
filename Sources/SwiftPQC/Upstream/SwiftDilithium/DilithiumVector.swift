@@ -1,23 +1,23 @@
 //
-//  Vector.swift
+//  DilithiumVector.swift
 //  SwiftDilithium
 //
 //  Created by Leif Ibsen on 16/11/2023.
 //
 
-struct Vector: Equatable {
+struct DilithiumVector: Equatable, Sendable {
         
-    var polynomial: [Polynomial]
+    var polynomial: [DilithiumPolynomial]
     let n: Int
 
     init(_ n: Int) {
-        self.polynomial = [Polynomial](repeating: Polynomial(), count: n)
+        self.polynomial = [DilithiumPolynomial](repeating: DilithiumPolynomial(), count: n)
         self.n = n
     }
 
     // Number Theoretic Transform
-    func NTT() -> Vector {
-        var v = Vector(self.n)
+    func NTT() -> DilithiumVector {
+        var v = DilithiumVector(self.n)
         for i in 0 ..< self.n {
             v[i] = self[i].NTT()
         }
@@ -25,16 +25,16 @@ struct Vector: Equatable {
     }
 
     // Inverse Number Theoretic Transform
-    func INTT() -> Vector {
-        var v = Vector(self.n)
+    func INTT() -> DilithiumVector {
+        var v = DilithiumVector(self.n)
         for i in 0 ..< self.n {
             v[i] = self[i].INTT()
         }
         return v
     }
 
-    func modPMQ() -> Vector {
-        var v = Vector(self.n)
+    func modPMQ() -> DilithiumVector {
+        var v = DilithiumVector(self.n)
         for i in 0 ..< self.n {
             v[i] = self[i].modPMQ()
         }
@@ -59,9 +59,9 @@ struct Vector: Equatable {
     }
 
     // v1 + v2
-    static func +(_ v1: Vector, _ v2: Vector) -> Vector {
+    static func +(_ v1: DilithiumVector, _ v2: DilithiumVector) -> DilithiumVector {
         assert(v1.n == v2.n)
-        var sum = Vector(v1.n)
+        var sum = DilithiumVector(v1.n)
         for i in 0 ..< sum.n {
             sum[i] = v1[i] + v2[i]
         }
@@ -69,8 +69,8 @@ struct Vector: Equatable {
     }
 
     // -v
-    static prefix func -(v: Vector) -> Vector {
-        var x = Vector(v.n)
+    static prefix func -(v: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(v.n)
         for i in 0 ..< v.n {
             x[i] = -v[i]
         }
@@ -78,9 +78,9 @@ struct Vector: Equatable {
     }
 
     // v1 - v2
-    static func -(_ v1: Vector, _ v2: Vector) -> Vector {
+    static func -(_ v1: DilithiumVector, _ v2: DilithiumVector) -> DilithiumVector {
         assert(v1.n == v2.n)
-        var diff = Vector(v1.n)
+        var diff = DilithiumVector(v1.n)
         for i in 0 ..< diff.n {
             diff[i] = v1[i] - v2[i]
         }
@@ -88,8 +88,8 @@ struct Vector: Equatable {
     }
 
     // p * v
-    static func *(_ p: Polynomial, _ v: Vector) -> Vector {
-        var x = Vector(v.n)
+    static func *(_ p: DilithiumPolynomial, _ v: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(v.n)
         for i in 0 ..< x.n {
             x[i] = p * v[i]
         }
@@ -97,8 +97,8 @@ struct Vector: Equatable {
     }
 
     // v * d
-    static func *(_ v: Vector, _ d: Int) -> Vector {
-        var x = Vector(v.n)
+    static func *(_ v: DilithiumVector, _ d: Int) -> DilithiumVector {
+        var x = DilithiumVector(v.n)
         for i in 0 ..< x.n {
             x[i] = v[i] * d
         }
@@ -107,9 +107,9 @@ struct Vector: Equatable {
 
 }
 
-extension Vector {
+extension DilithiumVector {
     
-    subscript(i: Int) -> Polynomial {
+    subscript(i: Int) -> DilithiumPolynomial {
         get {
             return self.polynomial[i]
         }

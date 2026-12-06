@@ -6,7 +6,7 @@
 //
 
 /// The Kyber kinds
-public enum Kind: Int, CaseIterable {
+enum KyberKind: Int, CaseIterable, Sendable {
 
     /// The K512 kind
     case K512

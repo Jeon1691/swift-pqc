@@ -39,10 +39,10 @@ struct SHAKEimpl {
 }
 
 /// The SHAKE structure
-public struct SHAKE {
+struct SHAKE {
     
     /// The SHAKE kinds
-    public enum Kind: CaseIterable {
+    enum Kind: CaseIterable {
         
         /// SHAKE128
         case SHAKE128
@@ -61,7 +61,7 @@ public struct SHAKE {
     ///
     /// - Parameters:
     ///   - kind: The SHAKE kind, `.SHAKE128` or `.SHAKE256`
-    public init(_ kind: Kind) {
+    init(_ kind: Kind) {
         self.shake = kind == .SHAKE128 ? SHAKEimpl(MessageDigest( /* SHA3-128 */ )) : SHAKEimpl(MessageDigest(.SHA3_256))
     }
     
@@ -72,7 +72,7 @@ public struct SHAKE {
     ///
     /// - Parameters:
     ///   - data: Data to digest
-    public func update(_ data: Bytes) {
+    func update(_ data: Bytes) {
         self.shake.update(data)
     }
 
@@ -82,7 +82,7 @@ public struct SHAKE {
     /// - Parameters:
     ///   - size: The size of the digest value
     /// - Returns: The digest value
-    public func digest(_ size: Int) -> Bytes {
+    func digest(_ size: Int) -> Bytes {
         precondition(size >= 0)
         return self.shake.digest(size)
     }

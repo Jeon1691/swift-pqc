@@ -1,31 +1,31 @@
 //
-//  Vector.swift
+//  KyberVector.swift
 //  SwiftKyber
 //
 //  Created by Leif Ibsen on 10/10/2023.
 //
 
-// Vector of polynomials
-struct Vector: Equatable {
+// KyberVector of polynomials
+struct KyberVector: Equatable, Sendable {
     
-    var polynomials: [Polynomial]
+    var polynomials: [KyberPolynomial]
     let n: Int
     
     init(_ n: Int) {
-        self.polynomials = [Polynomial](repeating: Polynomial(), count: n)
+        self.polynomials = [KyberPolynomial](repeating: KyberPolynomial(), count: n)
         self.n = n
     }
     
-    func Compress(_ d: Int) -> Vector {
-        var x = Vector(self.n)
+    func Compress(_ d: Int) -> KyberVector {
+        var x = KyberVector(self.n)
         for i in 0 ..< x.n {
             x[i] = self[i].Compress(d)
         }
         return x
     }
 
-    func Decompress(_ d: Int) -> Vector {
-        var x = Vector(self.n)
+    func Decompress(_ d: Int) -> KyberVector {
+        var x = KyberVector(self.n)
         for i in 0 ..< x.n {
             x[i] = self[i].Decompress(d)
         }
@@ -41,21 +41,21 @@ struct Vector: Equatable {
         return x
     }
 
-    static func ByteDecode(_ x: Bytes, _ d: Int) -> Vector {
+    static func ByteDecode(_ x: Bytes, _ d: Int) -> KyberVector {
         let step = d << 5
         let n = x.count / step
-        var v = Vector(n)
+        var v = KyberVector(n)
         var from = 0
         for i in 0 ..< n {
-            v[i] = Polynomial(Kyber.ByteDecode(Bytes(x[from ..< from + step]), d))
+            v[i] = KyberPolynomial(Kyber.ByteDecode(Bytes(x[from ..< from + step]), d))
             from += step
         }
         return v
     }
 
     // Number Theoretic Transform
-    func NTT() -> Vector {
-        var v = Vector(self.n)
+    func NTT() -> KyberVector {
+        var v = KyberVector(self.n)
         for i in 0 ..< self.n {
             v[i] = self[i].NTT()
         }
@@ -63,8 +63,8 @@ struct Vector: Equatable {
     }
 
     // Inverse Number Theoretic Transform
-    func INTT() -> Vector {
-        var v = Vector(self.n)
+    func INTT() -> KyberVector {
+        var v = KyberVector(self.n)
         for i in 0 ..< self.n {
             v[i] = self[i].INTT()
         }
@@ -72,9 +72,9 @@ struct Vector: Equatable {
     }
 
     // v1 + v2
-    static func +(_ v1: Vector, _ v2: Vector) -> Vector {
+    static func +(_ v1: KyberVector, _ v2: KyberVector) -> KyberVector {
         assert(v1.n == v2.n)
-        var sum = Vector(v1.n)
+        var sum = KyberVector(v1.n)
         for i in 0 ..< sum.n {
             sum[i] = v1[i] + v2[i]
         }
@@ -82,9 +82,9 @@ struct Vector: Equatable {
     }
 
     // v1 o v2
-    static func *(_ v1: Vector, _ v2: Vector) -> Polynomial {
+    static func *(_ v1: KyberVector, _ v2: KyberVector) -> KyberPolynomial {
         assert(v1.n == v2.n)
-        var pol = Polynomial()
+        var pol = KyberPolynomial()
         for i in 0 ..< v1.n {
             pol += v1[i] * v2[i]
         }
@@ -93,9 +93,9 @@ struct Vector: Equatable {
 
 }
 
-extension Vector {
+extension KyberVector {
     
-    subscript(i: Int) -> Polynomial {
+    subscript(i: Int) -> KyberPolynomial {
         get {
             return self.polynomials[i]
         }

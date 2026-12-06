@@ -71,8 +71,9 @@ import commit:
    `SwiftKyber` and `SwiftDilithium`, removed SHA1/SHA2/PreHash paths from
    `Digest`/`SwiftDilithium`, and removed `import ASN1` / `import Digest`.
 2. **Module isolation & access control:** Namespaced colliding internal types
-   (`Kyber*`, `Dilithium*`) and lowered all upstream declarations from `public`
-   to `internal` so only the `SwiftPQC` public API is exported.
+   and filenames (`Kyber*`, `Dilithium*` for `Exception`, `Kind`, `Parameters`,
+   `Polynomial`, `Vector`, `Matrix`) and lowered all upstream declarations from
+   `public` to `internal` so only the `SwiftPQC` public API is exported.
 3. **Thread safety (`Sendable` / Swift 6 strict concurrency):** Replaced
    `SwiftKyber`'s shared mutable `static let sha256`, `sha512`, and `shake256`
    singletons with per-call local instances and marked internal value types

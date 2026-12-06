@@ -1,27 +1,27 @@
 //
-//  Matrix.swift
+//  DilithiumMatrix.swift
 //  SwiftDilithium
 //
 //  Created by Leif Ibsen on 17/11/2023.
 //
 
-// Vector of vector of polynomials
-struct Matrix: Equatable {
+// DilithiumVector of vector of polynomials
+struct DilithiumMatrix: Equatable, Sendable {
     
-    var vector: [Vector]
+    var vector: [DilithiumVector]
     let r: Int
     let c: Int
 
     init(_ r: Int, _ c: Int) {
-        self.vector = [Vector](repeating: Vector(c), count: r)
+        self.vector = [DilithiumVector](repeating: DilithiumVector(c), count: r)
         self.r = r
         self.c = c
     }
     
     // m o v
-    static func *(_ m: Matrix, _ v: Vector) -> Vector {
+    static func *(_ m: DilithiumMatrix, _ v: DilithiumVector) -> DilithiumVector {
         assert(m.c == v.n)
-        var x = Vector(m.r)
+        var x = DilithiumVector(m.r)
         for i in 0 ..< m.r {
             for j in 0 ..< m.c {
                 x[i] += m.vector[i][j] * v[j]

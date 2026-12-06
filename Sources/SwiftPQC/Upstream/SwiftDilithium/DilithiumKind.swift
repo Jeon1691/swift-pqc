@@ -6,7 +6,7 @@
 //
 
 /// The Dilithium kinds
-public enum Kind: Int, CaseIterable {
+enum DilithiumKind: Int, CaseIterable, Sendable {
 
     /// The ML_DSA_44 kind
     case ML_DSA_44

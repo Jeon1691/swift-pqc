@@ -43,10 +43,10 @@ class XOFimpl {
 }
 
 /// The XOF structure
-public struct XOF {
+struct XOF {
     
     /// The XOF kinds
-    public enum Kind: CaseIterable {
+    enum Kind: CaseIterable {
         
         /// XOF128
         case XOF128
@@ -66,7 +66,7 @@ public struct XOF {
     /// - Parameters:
     ///   - kind: The XOF kind, `.XOF128` or `.XOF256`
     ///   - seed: The seed the XOF is based on
-    public init(_ kind: Kind, _ seed: Bytes) {
+    init(_ kind: Kind, _ seed: Bytes) {
         self.xof = kind == .XOF128 ? XOFimpl(MessageDigest( /* SHA3-128 */ ), seed) : XOFimpl(MessageDigest(.SHA3_256), seed)
     }
     
@@ -79,7 +79,7 @@ public struct XOF {
     /// - Parameters:
     ///   - size: The size of the returned value
     /// - Returns: The next `size` bytes
-    public func read(_ size: Int) -> Bytes {
+    func read(_ size: Int) -> Bytes {
         precondition(size >= 0)
         return xof.read(size)
     }
@@ -88,7 +88,7 @@ public struct XOF {
     ///
     /// - Parameters:
     ///   - buffer: Gets filled with the next `buffer.count` bytes
-    public func read(_ buffer: inout Bytes) {
+    func read(_ buffer: inout Bytes) {
         self.xof.read(&buffer)
     }
 

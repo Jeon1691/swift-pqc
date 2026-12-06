@@ -6,10 +6,7 @@
 //
 
 /// The Kyber exceptions
-public enum Exception: Error {
-    
-    /// Wrong ASN1 structure
-    case asn1Structure
+enum KyberException: Error, Sendable {
     
     /// Wrong cipher text size
     case cipherTextSize(value: Int)
@@ -25,9 +22,6 @@ public enum Exception: Error {
 
     /// Wrong decapsulation key size
     case decapsulationKeySize(value: Int)
-    
-    /// Wrong PEM structure
-    case pemStructure
     
     /// Wrong ikm size
     case ikmSize

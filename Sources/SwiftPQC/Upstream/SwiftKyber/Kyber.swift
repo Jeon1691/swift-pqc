@@ -5,31 +5,17 @@
 //  Created by Leif Ibsen on 09/10/2023.
 //
 
-import Foundation
-import ASN1
-import Digest
-
-/// Unsigned 8 bit value
-public typealias Byte = UInt8
-
-/// Array of unsigned 8 bit values
-public typealias Bytes = [UInt8]
-
-public struct Kyber {
+struct Kyber: Sendable {
     
 
     // MARK: Static Methods
 
-    /// Generates an encapsulation key and a decapsulation key
-    ///
-    /// - Parameters:
-    ///   - kind: The Kyber kind
-    /// - Returns: The encapsulation key `encap` and the decapsulation key `decap`
-    public static func GenerateKeyPair(kind: Kind) -> (encap: EncapsulationKey, decap: DecapsulationKey) {
+    /// Generates an encapsulation key and a decapsulation key along with the 64-byte seed (d || z)
+    static func GenerateKeyPair(kind: KyberKind) -> (encap: KyberEncapsulationKey, decap: KyberDecapsulationKey, seed: Bytes) {
+        let seed = Kyber.randomBytes(64)
         do {
-            let kyber = Kyber(kind)
-            let (encap, decap) = kyber.ML_KEMKeyGen()
-            return (try EncapsulationKey(encap, kyber), try DecapsulationKey(decap, kyber))
+            let (encap, decap) = try DeriveKeyPair(kind: kind, ikm: seed)
+            return (encap, decap, seed)
         } catch {
             // Shouldn't happen
             fatalError("GenerateKeyPair inconsistency")
@@ -37,21 +23,14 @@ public struct Kyber {
     }
     
     /// Derives an encapsulation key and a decapsulation key based on keying material
-    ///
-    /// - Parameters:
-    ///   - kind: The Kyber kind
-    ///   - ikm: The keying material - 64 bytes
-    /// - Returns: The encapsulation key `encap` and the decapsulation key `decap`
-    /// - Throws: An exception if the `ikm` size is not 64
-    /// - `DeriveKeyPair` is deterministic, the generated keys depend only on the keying material
-    public static func DeriveKeyPair(kind: Kind, ikm: Bytes) throws -> (encap: EncapsulationKey, decap: DecapsulationKey) {
+    static func DeriveKeyPair(kind: KyberKind, ikm: Bytes) throws -> (encap: KyberEncapsulationKey, decap: KyberDecapsulationKey) {
         guard ikm.count == 64 else {
-            throw Exception.ikmSize
+            throw KyberException.ikmSize
         }
         do {
             let kyber = Kyber(kind)
             let (encap, decap) = kyber.ML_KEMKeyGen_internal(Bytes(ikm[0 ..< 32]), Bytes(ikm[32 ..< 64]))
-            return (try EncapsulationKey(encap, kyber), try DecapsulationKey(decap, kyber))
+            return (try KyberEncapsulationKey(encap, kyber), try KyberDecapsulationKey(decap, kyber))
         } catch {
             // Shouldn't happen
             fatalError("DeriveKeyPair inconsistency")
@@ -59,9 +38,10 @@ public struct Kyber {
     }
 
     static func randomBytes(_ n: Int) -> Bytes {
+        var rng = SystemRandomNumberGenerator()
         var bytes = Bytes(repeating: 0, count: n)
-        guard SecRandomCopyBytes(kSecRandomDefault, n, &bytes) == errSecSuccess else {
-            fatalError("SecRandomCopyBytes failed")
+        for i in 0 ..< n {
+            bytes[i] = UInt8.random(in: 0 ... 255, using: &rng)
         }
         return bytes
     }
@@ -70,9 +50,6 @@ public struct Kyber {
     static let rhoSize = 32
     static let hSize = 32
     static let zSize = 32
-    static let sha256 = MessageDigest(.SHA3_256)
-    static let sha512 = MessageDigest(.SHA3_512)
-    static let shake256 = SHAKE(.SHAKE256)
 
     let k: Int
     let eta1: Int
@@ -82,12 +59,11 @@ public struct Kyber {
     let ekSize: Int
     let dkSize: Int
     let ctSize: Int
-    let oid: ASN1ObjectIdentifier
     let kx384: Int
     let kx768: Int
 
-    init(_ kind: Kind) {
-        let param = Parameters.paramsFromKind(kind)
+    init(_ kind: KyberKind) {
+        let param = KyberParameters.paramsFromKind(kind)
         self.k = param.k
         self.eta1 = param.eta1
         self.eta2 = param.eta2
@@ -96,44 +72,49 @@ public struct Kyber {
         self.ekSize = param.ekSize
         self.dkSize = param.dkSize
         self.ctSize = param.ctSize
-        self.oid = param.oid
         self.kx384 = self.k * 384
         self.kx768 = self.k * 768
     }
     
     
-    // Message digest helper functions
+    // Message digest helper functions (per-call local instances for thread safety)
 
     static func G(_ seed: Bytes) -> (Bytes, Bytes) {
-        Kyber.sha512.update(seed)
-        let x = Kyber.sha512.digest()
+        let sha512 = MessageDigest(.SHA3_512)
+        sha512.update(seed)
+        let x = sha512.digest()
         return (Bytes(x[0 ..< 32]), Bytes(x[32 ..< 64]))
     }
     
     static func H(_ seed: Bytes) -> Bytes {
-        Kyber.sha256.update(seed)
-        return Kyber.sha256.digest()
+        let sha256 = MessageDigest(.SHA3_256)
+        sha256.update(seed)
+        return sha256.digest()
     }
     
     static func J(_ seed: Bytes) -> Bytes {
-        Kyber.shake256.update(seed)
-        return Kyber.shake256.digest(32)
+        let shake256 = SHAKE(.SHAKE256)
+        shake256.update(seed)
+        return shake256.digest(32)
     }
 
     static func PRF(_ seed: Bytes, _ N: Byte, _ eta: Int) -> Bytes {
         assert(seed.count == 32)
-        Kyber.shake256.update(seed + [N])
-        return Kyber.shake256.digest(eta << 6)
+        let shake256 = SHAKE(.SHAKE256)
+        shake256.update(seed + [N])
+        return shake256.digest(eta << 6)
     }
 
     
     // Compression and decompression
     
+    /// Division-free Compress_d(x) = round((2^d / q) * x) mod 2^d.
+    /// Verified bit-exact across all x in 0..<3329 and d in 1..<12.
     static func Compress(_ x: Int, _ d: Int) -> Int {
         assert(0 <= x && x < Kyber.Q)
         assert(0 < d && d < 12)
-        let (q, r) = (x << d).quotientAndRemainder(dividingBy: Kyber.Q)
-        return (r >= 1665 ? q + 1 : q) & (1 << d - 1)
+        let numerator = (x << d) + 1664
+        return ((numerator * 20_642_679) >> 36) & ((1 << d) - 1)
     }
     
     static func Decompress(_ y: Int, _ d: Int) -> Int {
@@ -180,7 +161,7 @@ public struct Kyber {
     }
 
     // [FIPS203] - Algorithm 7
-    static func SampleNTT(_ B: Bytes) -> Polynomial {
+    static func SampleNTT(_ B: Bytes) -> KyberPolynomial {
         assert(B.count == 34)
         let xof = XOF(.XOF128, B)
         var a = [Int](repeating: 0, count: 256)
@@ -208,11 +189,11 @@ public struct Kyber {
                 j += 1
             }
         }
-        return Polynomial(a)
+        return KyberPolynomial(a)
     }
 
     // [FIPS203] - Algorithm 8
-    static func SamplePolyCBD(_ B: Bytes, _ eta: Int) -> Polynomial {
+    static func SamplePolyCBD(_ B: Bytes, _ eta: Int) -> KyberPolynomial {
         assert(B.count == eta * 64)
         let onebits: [Int] = [0, 1, 1, 2, 1, 2, 2, 3]
         var f = [Int](repeating: 0, count: 256)
@@ -259,7 +240,7 @@ public struct Kyber {
                 f[i] = Kyber.subModQ(onebits[Int(x)], onebits[Int(y)])
             }
         }
-        return Polynomial(f)
+        return KyberPolynomial(f)
     }
 
     // [FIPS203] - Algorithm 13
@@ -267,18 +248,18 @@ public struct Kyber {
         assert(d.count == 32)
         let (rho, sigma) = Kyber.G(d + [Byte(self.k)])
         var N = Byte(0)
-        var Ahat = Matrix(self.k)
+        var Ahat = KyberMatrix(self.k)
         for i in 0 ..< self.k {
             for j in 0 ..< self.k {
                 Ahat.vectors[i].polynomials[j] = Kyber.SampleNTT(rho + [Byte(j), Byte(i)])
             }
         }
-        var s = Vector(self.k)
+        var s = KyberVector(self.k)
         for i in 0 ..< self.k {
             s.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(sigma, N, self.eta1), self.eta1)
             N += 1
         }
-        var e = Vector(self.k)
+        var e = KyberVector(self.k)
         for i in 0 ..< self.k {
             e.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(sigma, N, self.eta1), self.eta1)
             N += 1
@@ -297,22 +278,22 @@ public struct Kyber {
         assert(m.count == 32)
         assert(r.count == 32)
         var N = Byte(0)
-        let tHat = Vector.ByteDecode(ekPKE, 12)
+        let tHat = KyberVector.ByteDecode(ekPKE, 12)
         let rho = ekPKE[self.kx384 ..< self.kx384 + 32]
         
         // A hat transposed
-        var AhatT = Matrix(self.k)
+        var AhatT = KyberMatrix(self.k)
         for i in 0 ..< self.k {
             for j in 0 ..< self.k {
                 AhatT.vectors[j].polynomials[i] = Kyber.SampleNTT(rho + [Byte(j), Byte(i)])
             }
         }
-        var y = Vector(self.k)
+        var y = KyberVector(self.k)
         for i in 0 ..< self.k {
             y.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta1), self.eta1)
             N += 1
         }
-        var e1 = Vector(self.k)
+        var e1 = KyberVector(self.k)
         for i in 0 ..< self.k {
             e1.polynomials[i] = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta2), self.eta2)
             N += 1
@@ -320,7 +301,7 @@ public struct Kyber {
         let e2 = Kyber.SamplePolyCBD(Kyber.PRF(r, N, self.eta2), self.eta2)
         let yHat = y.NTT()
         let u = (AhatT * yHat).INTT() + e1
-        let my = Polynomial.ByteDecode(m, 1).Decompress(1)
+        let my = KyberPolynomial.ByteDecode(m, 1).Decompress(1)
         let v = (tHat * yHat).INTT() + e2 + my
         let c1 = u.Compress(self.du).ByteEncode(self.du)
         let c2 = v.Compress(self.dv).ByteEncode(self.dv)
@@ -333,9 +314,9 @@ public struct Kyber {
         assert(c.count == (self.du * self.k + self.dv) * 32)
         let c1 = Bytes(c[0 ..< self.du * self.k << 5])
         let c2 = Bytes(c[self.du * self.k << 5 ..< (self.du * self.k + self.dv) << 5])
-        let u = Vector.ByteDecode(c1, self.du).Decompress(self.du)
-        let v = Polynomial.ByteDecode(c2, self.dv).Decompress(self.dv)
-        let sHat = Vector.ByteDecode(dkPKE, 12)
+        let u = KyberVector.ByteDecode(c1, self.du).Decompress(self.du)
+        let v = KyberPolynomial.ByteDecode(c2, self.dv).Decompress(self.dv)
+        let sHat = KyberVector.ByteDecode(dkPKE, 12)
         let w = v - (sHat * u.NTT()).INTT()
         return w.Compress(1).ByteEncode(1)
     }
@@ -368,7 +349,8 @@ public struct Kyber {
         let (K1, r1) = Kyber.G(m1 + h)
         let K = Kyber.J(z + c)
         let c1 = K_PKEEncrypt(Bytes(ekPKE), m1, r1)
-        return Equal(c, c1) ? K1 : K
+        let mask = ConstantTime.equalMask(c, c1)
+        return ConstantTime.select(mask: mask, ifTrue: K1, ifFalse: K)
     }
 
     // [FIPS203] - Algorithm 19
@@ -391,12 +373,7 @@ public struct Kyber {
 
     // Constant-time comparison of c1 and c2
     func Equal(_ c1: Bytes, _ c2: Bytes) -> Bool {
-        assert(c1.count == c2.count)
-        var equal = true
-        for i in 0 ..< c1.count {
-            equal = equal && (c1[i] == c2[i])
-        }
-        return equal
+        return ConstantTime.equal(c1, c2)
     }
  
     

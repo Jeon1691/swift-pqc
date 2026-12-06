@@ -1,11 +1,11 @@
 //
-//  Polynomial.swift
+//  DilithiumPolynomial.swift
 //  SwiftDilithium
 //
 //  Created by Leif Ibsen on 03/11/2023.
 //
 
-struct Polynomial: Equatable {
+struct DilithiumPolynomial: Equatable, Sendable {
 
     // 1753 ^ BitRev8(k) % Q for k in 0 ..< 256
     // From [FIPS 204] - Appendix B
@@ -56,7 +56,7 @@ struct Polynomial: Equatable {
     }
 
     // [FIPS 204] - Algorithm 41, Number Theoretic Transform
-    func NTT() -> Polynomial {
+    func NTT() -> DilithiumPolynomial {
         var w = self.coef
         var m = 0
         var len = 128
@@ -65,7 +65,7 @@ struct Polynomial: Equatable {
                 var start = 0
                 while start < 256 {
                     m += 1
-                    let z = Polynomial.zetas[m]
+                    let z = DilithiumPolynomial.zetas[m]
                     for j in start ..< start + len {
                         let t = Dilithium.modQ(z * wU[j + len])
                         wU[j + len] = Dilithium.modQ(wU[j] - t)
@@ -76,11 +76,11 @@ struct Polynomial: Equatable {
                 len >>= 1
             }
         }
-        return Polynomial(w)
+        return DilithiumPolynomial(w)
     }
 
     // [FIPS 204] - Algorithm 42, Inverse Number Theoretic Transform
-    func INTT() -> Polynomial {
+    func INTT() -> DilithiumPolynomial {
         var w = self.coef
         var m = 256
         var len = 1
@@ -89,7 +89,7 @@ struct Polynomial: Equatable {
                 var start = 0
                 while start < 256 {
                     m -= 1
-                    let z = -Polynomial.zetas[m]
+                    let z = -DilithiumPolynomial.zetas[m]
                     for j in start ..< start + len {
                         let t = wU[j]
                         wU[j] = Dilithium.modQ(t + wU[j + len])
@@ -104,11 +104,11 @@ struct Polynomial: Equatable {
                 wU[j] = Dilithium.modQ(wU[j] * 8347681)  // 8347681 = 256^-1 mod Q
             }
         }
-        return Polynomial(w)
+        return DilithiumPolynomial(w)
     }
 
-    func modPMQ() -> Polynomial {
-        var p = Polynomial()
+    func modPMQ() -> DilithiumPolynomial {
+        var p = DilithiumPolynomial()
         for i in 0 ..< 256 {
             p.coef[i] = Dilithium.modPMQ(self.coef[i])
         }
@@ -135,16 +135,16 @@ struct Polynomial: Equatable {
     }
 
     // p1 * p2
-    static func *(_ p1: Polynomial, _ p2: Polynomial) -> Polynomial {
+    static func *(_ p1: DilithiumPolynomial, _ p2: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = Dilithium.modQ(p1.coef[i] * p2.coef[i])
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
 
     // p1 + p2
-    static func +(_ p1: Polynomial, _ p2: Polynomial) -> Polynomial {
+    static func +(_ p1: DilithiumPolynomial, _ p2: DilithiumPolynomial) -> DilithiumPolynomial {
         var sum = p1
         for i in 0 ..< Dilithium.N {
             sum.coef[i] += p2.coef[i]
@@ -153,21 +153,21 @@ struct Polynomial: Equatable {
     }
 
     // p1 += p2
-    static func +=(_ p1: inout Polynomial, _ p2: Polynomial) {
+    static func +=(_ p1: inout DilithiumPolynomial, _ p2: DilithiumPolynomial) {
         p1 = p1 + p2
     }
 
     // -p
-    static prefix func -(p: Polynomial) -> Polynomial {
+    static prefix func -(p: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = -p.coef[i]
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
 
     // p1 - p2
-    static func -(_ p1: Polynomial, _ p2: Polynomial) -> Polynomial {
+    static func -(_ p1: DilithiumPolynomial, _ p2: DilithiumPolynomial) -> DilithiumPolynomial {
         var diff = p1
         for i in 0 ..< Dilithium.N {
             diff.coef[i] -= p2.coef[i]
@@ -176,13 +176,13 @@ struct Polynomial: Equatable {
     }
 
     // p1 -= p2
-    static func -=(_ p1: inout Polynomial, _ p2: Polynomial) {
+    static func -=(_ p1: inout DilithiumPolynomial, _ p2: DilithiumPolynomial) {
         p1 = p1 - p2
     }
 
     // p * d
-    static func *(_ p: Polynomial, _ d: Int) -> Polynomial {
-        var x = Polynomial()
+    static func *(_ p: DilithiumPolynomial, _ d: Int) -> DilithiumPolynomial {
+        var x = DilithiumPolynomial()
         for i in 0 ..< p.coef.count {
             x.coef[i] = (p.coef[i] * d) % Dilithium.Q
         }
@@ -191,7 +191,7 @@ struct Polynomial: Equatable {
 
 }
 
-extension Polynomial {
+extension DilithiumPolynomial {
     
     subscript(i: Int) -> Int {
         get {

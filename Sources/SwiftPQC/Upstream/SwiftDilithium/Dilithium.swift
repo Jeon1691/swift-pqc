@@ -5,36 +5,38 @@
 //  Created by Leif Ibsen on 01/11/2023.
 //
 
-import Foundation
-import ASN1
-import Digest
-
-/// Unsigned 8 bit value
-public typealias Byte = UInt8
-
-/// Array of unsigned 8 bit values
-public typealias Bytes = [UInt8]
-
-public struct Dilithium {
+struct Dilithium: Sendable {
     
 
     // MARK: Static Methods
 
-    /// Generates a secret key and a public key
-    ///
-    /// - Parameters:
-    ///   - kind: The Dilithium kind
-    /// - Returns: The secret key `sk` and the public key `pk`
-    public static func GenerateKeyPair(kind: Kind) -> (sk: SecretKey, pk: PublicKey) {
+    /// Generates a secret key and a public key along with the 32-byte seed (xi)
+    static func GenerateKeyPair(kind: DilithiumKind) -> (sk: DilithiumSecretKey, pk: DilithiumPublicKey, seed: Bytes) {
+        let seed = Dilithium.randomBytes(32)
+        do {
+            let (sk, pk) = try DeriveKeyPair(kind: kind, seed: seed)
+            return (sk, pk, seed)
+        } catch {
+            fatalError("GenerateKeyPair inconsistency")
+        }
+    }
+
+    /// Derives a secret key and a public key deterministically from a 32-byte seed (xi)
+    static func DeriveKeyPair(kind: DilithiumKind, seed: Bytes) throws -> (sk: DilithiumSecretKey, pk: DilithiumPublicKey) {
+        guard seed.count == 32 else {
+            throw DilithiumException.seedSize(value: seed.count)
+        }
         let dilithium = Dilithium(kind)
-        let (pk, sk) = dilithium.KeyGen()
-        return (SecretKey(sk, dilithium), PublicKey(pk, dilithium))
+        let (pkBytes, skBytes, aHat) = dilithium.KeyGenInternalExpanded(seed)
+        let sk = DilithiumSecretKey(skBytes, pkBytes, dilithium, aHat: aHat)
+        return (sk, sk.publicKey)
     }
 
     static func randomBytes(_ n: Int) -> Bytes {
+        var rng = SystemRandomNumberGenerator()
         var bytes = Bytes(repeating: 0, count: n)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            fatalError("randomBytes failed")
+        for i in 0 ..< n {
+            bytes[i] = UInt8.random(in: 0 ... 255, using: &rng)
         }
         return bytes
     }
@@ -58,10 +60,9 @@ public struct Dilithium {
     let sigSize: Int
     let pkSize: Int
     let skSize: Int
-    let oid: ASN1ObjectIdentifier
 
-    init(_ kind: Kind) {
-        let param = Parameters.paramsFromKind(kind)
+    init(_ kind: DilithiumKind) {
+        let param = DilithiumParameters.paramsFromKind(kind)
         self.tau = param.tau
         self.entr = param.entr
         self.lambda = param.lambda
@@ -75,7 +76,6 @@ public struct Dilithium {
         self.sigSize = param.sigSize
         self.pkSize = param.pkSize
         self.skSize = param.skSize
-        self.oid = param.oid
     }
 
     static func bitlen(_ x: Int) -> Int {
@@ -124,7 +124,7 @@ public struct Dilithium {
     }
     
     // [FIPS 204] - Algorithm 2
-    func Sign(_ sk: Bytes, _ M: Bytes, _ ctx: Bytes, _ randomize: Bool, _ aHat: Matrix) -> Bytes {
+    func Sign(_ sk: Bytes, _ M: Bytes, _ ctx: Bytes, _ randomize: Bool, _ aHat: DilithiumMatrix) -> Bytes {
         assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(self.eta << 1) + self.k * Dilithium.D))
         assert(ctx.count < 256)
         let M1: Bytes = [0] + [Byte(ctx.count)] + ctx + M
@@ -132,111 +132,20 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 3
-    func Verify(_ pk: Bytes, _ M: Bytes, _ sigma: Bytes, _ ctx: Bytes, _ aHat: Matrix) -> Bool {
+    func Verify(_ pk: Bytes, _ M: Bytes, _ sigma: Bytes, _ ctx: Bytes, _ aHat: DilithiumMatrix) -> Bool {
         assert(pk.count == 32 + 32 * self.k * (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D))
         assert(ctx.count < 256)
         let M1: Bytes = [0] + [Byte(ctx.count)] + ctx + M
         return VerifyInternal(pk, M1, sigma, aHat)
     }
 
-    // [FIPS 204] - Algorithm 4
-    func hashSign(_ sk: Bytes, _ M: Bytes, _ ctx: Bytes, _ PH: PreHash, _ randomize: Bool, _ aHat: Matrix) -> Bytes {
-        assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(self.eta << 1) + self.k * Dilithium.D))
-        assert(ctx.count < 256)
-        var OID: Bytes
-        var phM: Bytes
-        switch PH {
-        case .SHA2_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 4]
-            phM = MessageDigest(.SHA2_224).digest(M)
-        case .SHA2_256, .SHA256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 1]
-            phM = MessageDigest(.SHA2_256).digest(M)
-        case .SHA2_384:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 2]
-            phM = MessageDigest(.SHA2_384).digest(M)
-        case .SHA2_512, .SHA512:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 3]
-            phM = MessageDigest(.SHA2_512).digest(M)
-        case .SHA2_512_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 5]
-            phM = MessageDigest(.SHA2_512_224).digest(M)
-        case .SHA2_512_256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 6]
-            phM = MessageDigest(.SHA2_512_256).digest(M)
-        case .SHA3_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 7]
-            phM = MessageDigest(.SHA3_224).digest(M)
-        case .SHA3_256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 8]
-            phM = MessageDigest(.SHA3_256).digest(M)
-        case .SHA3_384:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 9]
-            phM = MessageDigest(.SHA3_384).digest(M)
-        case .SHA3_512:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 10]
-            phM = MessageDigest(.SHA3_512).digest(M)
-        case .SHAKE128:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 11]
-            phM = XOF(.XOF128, M).read(32)
-        case .SHAKE256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 12]
-            phM = XOF(.XOF256, M).read(64)
-        }
-        let M1: Bytes = [1] + [Byte(ctx.count)] + ctx + OID + phM
-        return SignInternal(sk, M1, randomize ? Dilithium.randomBytes(32) : Bytes(repeating: 0, count: 32), aHat)
-    }
-
-    // [FIPS 204] - Algorithm 5
-    func hashVerify(_ pk: Bytes, _ M: Bytes, _ sigma: Bytes, _ ctx: Bytes, _ PH: PreHash, _ aHat: Matrix) -> Bool {
-        assert(pk.count == 32 + 32 * self.k * (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D))
-        assert(ctx.count < 256)
-        var OID: Bytes
-        var phM: Bytes
-        switch PH {
-        case .SHA2_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 4]
-            phM = MessageDigest(.SHA2_224).digest(M)
-        case .SHA2_256, .SHA256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 1]
-            phM = MessageDigest(.SHA2_256).digest(M)
-        case .SHA2_384:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 2]
-            phM = MessageDigest(.SHA2_384).digest(M)
-        case .SHA2_512, .SHA512:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 3]
-            phM = MessageDigest(.SHA2_512).digest(M)
-        case .SHA2_512_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 5]
-            phM = MessageDigest(.SHA2_512_224).digest(M)
-        case .SHA2_512_256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 6]
-            phM = MessageDigest(.SHA2_512_256).digest(M)
-        case .SHA3_224:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 7]
-            phM = MessageDigest(.SHA3_224).digest(M)
-        case .SHA3_256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 8]
-            phM = MessageDigest(.SHA3_256).digest(M)
-        case .SHA3_384:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 9]
-            phM = MessageDigest(.SHA3_384).digest(M)
-        case .SHA3_512:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 10]
-            phM = MessageDigest(.SHA3_512).digest(M)
-        case .SHAKE128:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 11]
-            phM = XOF(.XOF128, M).read(32)
-        case .SHAKE256:
-            OID = [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 12]
-            phM = XOF(.XOF256, M).read(64)
-        }
-        let M1: Bytes = [1] + [Byte(ctx.count)] + ctx + OID + phM
-        return VerifyInternal(pk, M1, sigma, aHat)
-    }
-
     // [FIPS 204] - Algorithm 6
     func KeyGenInternal(_ xi: Bytes) -> (pk: Bytes, sk: Bytes) {
+        let (pk, sk, _) = KeyGenInternalExpanded(xi)
+        return (pk, sk)
+    }
+
+    func KeyGenInternalExpanded(_ xi: Bytes) -> (pk: Bytes, sk: Bytes, aHat: DilithiumMatrix) {
         assert(xi.count == 32)
         let H = XOF(.XOF256, xi + [Byte(self.k)] + [Byte(self.l)])
         let rho = H.read(32)
@@ -249,11 +158,34 @@ public struct Dilithium {
         let pk = pkEncode(rho, t1)
         let tr = XOF(.XOF256, pk).read(64)
         let sk = skEncode(rho, K, tr, s1, s2, t0)
-        return (pk, sk)
+        return (pk, sk, aHat)
+    }
+
+    /// Validates an expanded FIPS 204 secret key and reconstructs its matching public key and expanded matrix A.
+    func validateAndDerivePublicKey(_ sk: Bytes) -> (pk: Bytes, aHat: DilithiumMatrix)? {
+        guard sk.count == self.skSize else {
+            return nil
+        }
+        let (rho, _, tr, s1, s2, t0) = skDecode(sk)
+        if s1.checkNorm(self.eta + 1) || s2.checkNorm(self.eta + 1) {
+            return nil
+        }
+        let aHat = ExpandA(rho)
+        let t = (aHat * s1.NTT()).INTT() + s2
+        let (t1, t0Derived) = Dilithium.Power2Round(t)
+        guard t0Derived == t0 else {
+            return nil
+        }
+        let pk = pkEncode(rho, t1)
+        let trDerived = XOF(.XOF256, pk).read(64)
+        guard ConstantTime.equal(trDerived, tr) else {
+            return nil
+        }
+        return (pk, aHat)
     }
 
     // [FIPS 204] - Algorithm 7
-    func SignInternal(_ sk: Bytes, _ M: Bytes, _ rnd: Bytes, _ aHat: Matrix) -> Bytes {
+    func SignInternal(_ sk: Bytes, _ M: Bytes, _ rnd: Bytes, _ aHat: DilithiumMatrix) -> Bytes {
         assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(self.eta << 1) + self.k * Dilithium.D))
         let (_, K, tr, s1, s2, t0) = skDecode(sk)
         let s1Hat = s1.NTT()
@@ -262,8 +194,8 @@ public struct Dilithium {
         let my = XOF(.XOF256, tr + M).read(64)
         let rho1 = XOF(.XOF256, K + rnd + my).read(64)
         var kappa = 0
-        var z = Vector(self.l)
-        var h = Vector(self.k)
+        var z = DilithiumVector(self.l)
+        var h = DilithiumVector(self.k)
         var cTilde: Bytes = []
         var zhBlank = true
         while zhBlank {
@@ -294,9 +226,10 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 8
-    func VerifyInternal(_ pk: Bytes, _ M: Bytes, _ sigma: Bytes, _ aHat: Matrix) -> Bool {
-        assert(pk.count == 32 + 32 * self.k * (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D))
-        assert(sigma.count == self.lambda >> 2 + 32 * self.l * (1 + Dilithium.bitlen(self.gamma1 - 1)) + self.omega + self.k)
+    func VerifyInternal(_ pk: Bytes, _ M: Bytes, _ sigma: Bytes, _ aHat: DilithiumMatrix) -> Bool {
+        guard pk.count == self.pkSize && sigma.count == self.sigSize else {
+            return false
+        }
         let (_, t1) = pkDecode(pk)
         let (cTilde, z, _h) = sigDecode(sigma)
         guard let h = _h else {
@@ -335,7 +268,7 @@ public struct Dilithium {
     }
     
     // [FIPS 204] - Algorithm 16
-    static func SimpleBitPack(_ w: Polynomial, _ b: Int) -> Bytes {
+    static func SimpleBitPack(_ w: DilithiumPolynomial, _ b: Int) -> Bytes {
         assert(b > 0)
         var z = Bytes(repeating: 0, count: Dilithium.bitlen(b) << 5)
         var zi = 0
@@ -367,7 +300,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 17
-    static func BitPack(_ w: Polynomial, _ a: Int, _ b: Int) -> Bytes {
+    static func BitPack(_ w: DilithiumPolynomial, _ a: Int, _ b: Int) -> Bytes {
         assert(a > 0)
         assert(b > 0)
         let bl = Dilithium.bitlen(a + b)
@@ -400,7 +333,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 18
-    static func SimpleBitUnpack(_ ny: Bytes, _ b: Int) -> Polynomial {
+    static func SimpleBitUnpack(_ ny: Bytes, _ b: Int) -> DilithiumPolynomial {
         assert(ny.count == Dilithium.bitlen(b) * 32)
         assert(b > 0)
         let c = Dilithium.bitlen(b)
@@ -421,11 +354,11 @@ public struct Dilithium {
             w[i] = x
             assert(0 <= w[i] && w[i] <= (c == 63 ? 0x7fffffffffffffff : 1 << c - 1))
         }
-        return Polynomial(w)
+        return DilithiumPolynomial(w)
     }
 
     // [FIPS 204] - Algorithm 19
-    static func BitUnpack(_ ny: Bytes, _ a: Int, _ b: Int) -> Polynomial {
+    static func BitUnpack(_ ny: Bytes, _ a: Int, _ b: Int) -> DilithiumPolynomial {
         assert(ny.count == 32 * Dilithium.bitlen(a + b))
         assert(a > 0)
         assert(b > 0)
@@ -447,11 +380,11 @@ public struct Dilithium {
             w[i] = b - x
             assert((b - (1 << c) + 1) <= w[i] && w[i] <= b)
         }
-        return Polynomial(w)
+        return DilithiumPolynomial(w)
     }
 
     // [FIPS 204] - Algorithm 20
-    func HintBitPack(_ h: Vector) -> Bytes {
+    func HintBitPack(_ h: DilithiumVector) -> Bytes {
         assert(h.n == self.k)
         var y = Bytes(repeating: 0, count: self.k + self.omega)
         var index = 0
@@ -468,9 +401,9 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 21
-    func HintBitUnpack(_ y: Bytes) -> Vector? {
+    func HintBitUnpack(_ y: Bytes) -> DilithiumVector? {
         assert(y.count == self.omega + self.k)
-        var h = Vector(self.k)
+        var h = DilithiumVector(self.k)
         var index = 0
         for i in 0 ..< self.k {
             if y[self.omega + i] < index || y[self.omega + i] > self.omega {
@@ -494,7 +427,7 @@ public struct Dilithium {
     }
     
     // [FIPS 204] - Algorithm 22
-    func pkEncode(_ rho: Bytes, _ t1: Vector) -> Bytes {
+    func pkEncode(_ rho: Bytes, _ t1: DilithiumVector) -> Bytes {
         assert(rho.count == 32)
         assert(t1.n == self.k)
         var pk = rho
@@ -505,11 +438,11 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 23
-    func pkDecode(_ pk: Bytes) -> (rho: Bytes, t1: Vector) {
+    func pkDecode(_ pk: Bytes) -> (rho: Bytes, t1: DilithiumVector) {
         assert(pk.count == 32 + 32 * self.k * (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D))
         var pkSlice = pk.sliced()
         let rho = pkSlice.next(32)
-        var t1 = Vector(self.k)
+        var t1 = DilithiumVector(self.k)
         let l = (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D) << 5
         for i in 0 ..< self.k {
             t1.polynomial[i] = Dilithium.SimpleBitUnpack(pkSlice.next(l), 1 << (Dilithium.bitlen(Dilithium.Q - 1) - Dilithium.D) - 1)
@@ -518,7 +451,7 @@ public struct Dilithium {
     }
     
     // [FIPS 204] - Algorithm 24
-    func skEncode(_ rho: Bytes, _ K: Bytes, _ tr: Bytes, _ s1: Vector, _ s2: Vector, _ t0: Vector) -> Bytes {
+    func skEncode(_ rho: Bytes, _ K: Bytes, _ tr: Bytes, _ s1: DilithiumVector, _ s2: DilithiumVector, _ t0: DilithiumVector) -> Bytes {
         assert(rho.count == 32)
         assert(K.count == 32)
         assert(tr.count == 64)
@@ -539,7 +472,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 25
-    func skDecode(_ sk: Bytes) -> (rho: Bytes, K: Bytes, tr: Bytes, s1: Vector, s2: Vector, t0: Vector) {
+    func skDecode(_ sk: Bytes) -> (rho: Bytes, K: Bytes, tr: Bytes, s1: DilithiumVector, s2: DilithiumVector, t0: DilithiumVector) {
         assert(sk.count == 128 + 32 * ((self.l + self.k) * Dilithium.bitlen(2 * self.eta) + self.k * Dilithium.D))
         let bitPackLength = 1 << (Dilithium.D - 1)
         var skSlice = sk.sliced()
@@ -547,16 +480,16 @@ public struct Dilithium {
         let K = skSlice.next(32)
         let tr = skSlice.next(64)
         let l1 = (Dilithium.bitlen(2 * self.eta)) << 5
-        var s1 = Vector(self.l)
+        var s1 = DilithiumVector(self.l)
         for i in 0 ..< self.l {
             s1.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l1), self.eta, self.eta)
         }
-        var s2 = Vector(self.k)
+        var s2 = DilithiumVector(self.k)
         for i in 0 ..< self.k {
             s2.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l1), self.eta, self.eta)
         }
         let l2 = Dilithium.D << 5
-        var t0 = Vector(self.k)
+        var t0 = DilithiumVector(self.k)
         for i in 0 ..< self.k {
             t0.polynomial[i] = Dilithium.BitUnpack(skSlice.next(l2), bitPackLength - 1, bitPackLength)
         }
@@ -564,7 +497,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 26
-    func sigEncode(_ cTilde: Bytes, _ z: Vector, _ h: Vector) -> Bytes {
+    func sigEncode(_ cTilde: Bytes, _ z: DilithiumVector, _ h: DilithiumVector) -> Bytes {
         assert(cTilde.count == self.lambda / 4)
         assert(z.n == self.l)
         assert(h.n == self.k)
@@ -577,11 +510,11 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 27
-    func sigDecode(_ sigma: Bytes) -> (c: Bytes, z: Vector, h: Vector?) {
+    func sigDecode(_ sigma: Bytes) -> (c: Bytes, z: DilithiumVector, h: DilithiumVector?) {
         assert(sigma.count == self.lambda / 4 + 32 * self.l * (1 + Dilithium.bitlen(self.gamma1 - 1)) + self.omega + self.k)
         var sigmaSlice = sigma.sliced()
         let cTilde = sigmaSlice.next(self.lambda >> 2)
-        var z = Vector(self.l)
+        var z = DilithiumVector(self.l)
         let l = (1 + Dilithium.bitlen(self.gamma1 - 1)) << 5
         for i in 0 ..< self.l {
             z.polynomial[i] = Dilithium.BitUnpack(sigmaSlice.next(l), self.gamma1 - 1, self.gamma1)
@@ -591,7 +524,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 28
-    func w1Encode(_  w1: Vector) -> Bytes {
+    func w1Encode(_  w1: DilithiumVector) -> Bytes {
         assert(w1.n == self.k)
         var w1Hat: Bytes = []
         let l = (Dilithium.Q - 1) / (self.gamma2 << 1) - 1
@@ -602,7 +535,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 29
-    func SampleInBall(_ rho: Bytes) -> Polynomial {
+    func SampleInBall(_ rho: Bytes) -> DilithiumPolynomial {
         assert(rho.count == self.lambda / 4)
         let xof = XOF(.XOF256, rho)
         let signs = xof.read(8)
@@ -624,13 +557,13 @@ public struct Dilithium {
             c[j] = sign & 1 == 1 ? -1 : 1
             sign >>= 1
         }
-        return Polynomial(c)
+        return DilithiumPolynomial(c)
     }
     
     // [FIPS 204] - Algorithm 30
-    static func RejNTTPoly(_ rho: Bytes) -> Polynomial {
+    static func RejNTTPoly(_ rho: Bytes) -> DilithiumPolynomial {
         assert(rho.count == 34)
-        var aHat = Polynomial()
+        var aHat = DilithiumPolynomial()
         let xof = XOF(.XOF128, rho)
         var j = 0
         while j < 256 {
@@ -643,7 +576,7 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 31
-    func RejBoundedPoly(_ rho: Bytes) -> Polynomial {
+    func RejBoundedPoly(_ rho: Bytes) -> DilithiumPolynomial {
         assert(rho.count == 66)
         var a = [Int](repeating: 0, count: 256)
         let xof = XOF(.XOF256, rho)
@@ -661,13 +594,13 @@ public struct Dilithium {
                 j += 1
             }
         }
-        return Polynomial(a)
+        return DilithiumPolynomial(a)
     }
     
     // [FIPS 204] - Algorithm 32
-    func ExpandA(_ rho: Bytes) -> Matrix {
+    func ExpandA(_ rho: Bytes) -> DilithiumMatrix {
         assert(rho.count == 32)
-        var A = Matrix(self.k, self.l)
+        var A = DilithiumMatrix(self.k, self.l)
         for r in 0 ..< self.k {
             for s in 0 ..< self.l {
                 let rho1 = rho + [Byte(s)] + [Byte(r)]
@@ -678,13 +611,13 @@ public struct Dilithium {
     }
 
     // [FIPS 204] - Algorithm 33
-    func ExpandS(_ rho: Bytes) -> (s1: Vector, s2: Vector) {
+    func ExpandS(_ rho: Bytes) -> (s1: DilithiumVector, s2: DilithiumVector) {
         assert(rho.count == 64)
-        var s1 = Vector(self.l)
+        var s1 = DilithiumVector(self.l)
         for r in 0 ..< self.l {
             s1.polynomial[r] = RejBoundedPoly(rho + [Byte(r), 0])
         }
-        var s2 = Vector(self.k)
+        var s2 = DilithiumVector(self.k)
         for r in 0 ..< self.k {
             s2.polynomial[r] = RejBoundedPoly(rho + [Byte(r + self.l), 0])
         }
@@ -692,10 +625,10 @@ public struct Dilithium {
     }
     
     // [FIPS 204] - Algorithm 34
-    func ExpandMask(_ rho: Bytes, _ my: Int) -> Vector {
+    func ExpandMask(_ rho: Bytes, _ my: Int) -> DilithiumVector {
         assert(rho.count == 64)
         assert(my >= 0)
-        var y = Vector(self.l)
+        var y = DilithiumVector(self.l)
         let c = 1 + Dilithium.bitlen(self.gamma1 - 1)
         for r in 0 ..< self.l {
             let v = XOF(.XOF256, rho + [Byte((my + r) & 0xff)] + [Byte((my + r) >> 8)]).read(c << 5)
@@ -711,19 +644,19 @@ public struct Dilithium {
         return ((rp - r0) >> Dilithium.D, r0)
     }
     
-    // Polynomial version
-    static func Power2Round(_ r: Polynomial) -> (p1: Polynomial, p0: Polynomial) {
-        var p1 = Polynomial()
-        var p0 = Polynomial()
+    // DilithiumPolynomial version
+    static func Power2Round(_ r: DilithiumPolynomial) -> (p1: DilithiumPolynomial, p0: DilithiumPolynomial) {
+        var p1 = DilithiumPolynomial()
+        var p0 = DilithiumPolynomial()
         for i in 0 ..< 256 {
             (p1.coef[i], p0.coef[i]) = Dilithium.Power2Round(r.coef[i])
         }
         return (p1, p0)
     }
 
-    static func Power2Round(_ r: Vector) -> (v1: Vector, v0: Vector) {
-        var v1 = Vector(r.n)
-        var v0 = Vector(r.n)
+    static func Power2Round(_ r: DilithiumVector) -> (v1: DilithiumVector, v0: DilithiumVector) {
+        var v1 = DilithiumVector(r.n)
+        var v0 = DilithiumVector(r.n)
         for i in 0 ..< r.n {
             (v1.polynomial[i], v0.polynomial[i]) = Dilithium.Power2Round(r.polynomial[i])
         }
@@ -749,18 +682,18 @@ public struct Dilithium {
         return Decompose(r).r1
     }
     
-    // Polynomial version
-    func HighBits(_ r: Polynomial) -> Polynomial {
+    // DilithiumPolynomial version
+    func HighBits(_ r: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = HighBits(r.coef[i])
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
 
-    // Vector version
-    func HighBits(_ r: Vector) -> Vector {
-        var x = Vector(r.n)
+    // DilithiumVector version
+    func HighBits(_ r: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(r.n)
         for i in 0 ..< x.n {
             x.polynomial[i] = HighBits(r.polynomial[i])
         }
@@ -772,18 +705,18 @@ public struct Dilithium {
         return Decompose(r).r0
     }
     
-    // Polynomial version
-    func LowBits(_ r: Polynomial) -> Polynomial {
+    // DilithiumPolynomial version
+    func LowBits(_ r: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = LowBits(r.coef[i])
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
 
-    // Vector version
-    func LowBits(_ r: Vector) -> Vector {
-        var x = Vector(r.n)
+    // DilithiumVector version
+    func LowBits(_ r: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(r.n)
         for i in 0 ..< x.n {
             x.polynomial[i] = LowBits(r.polynomial[i])
         }
@@ -795,18 +728,18 @@ public struct Dilithium {
         return HighBits(r) != HighBits(r + z) ? 1 : 0
     }
 
-    // Polynomial version
-    func MakeHint(_ h: Polynomial, _ r: Polynomial) -> Polynomial {
+    // DilithiumPolynomial version
+    func MakeHint(_ h: DilithiumPolynomial, _ r: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = MakeHint(h.coef[i], r.coef[i])
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
     
-    // Vector version
-    func MakeHint(_ h: Vector, _ r: Vector) -> Vector {
-        var x = Vector(r.n)
+    // DilithiumVector version
+    func MakeHint(_ h: DilithiumVector, _ r: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(r.n)
         for i in 0 ..< r.n {
             x.polynomial[i] = MakeHint(h.polynomial[i], r.polynomial[i])
         }
@@ -827,18 +760,18 @@ public struct Dilithium {
         }
     }
 
-    // Polynomial version
-    func UseHint(_ h: Polynomial, _ r: Polynomial) -> Polynomial {
+    // DilithiumPolynomial version
+    func UseHint(_ h: DilithiumPolynomial, _ r: DilithiumPolynomial) -> DilithiumPolynomial {
         var x = [Int](repeating: 0, count: 256)
         for i in 0 ..< 256 {
             x[i] = UseHint(h.coef[i], r.coef[i])
         }
-        return Polynomial(x)
+        return DilithiumPolynomial(x)
     }
 
-    // Vector version
-    func UseHint(_ h: Vector, _ r: Vector) -> Vector {
-        var x = Vector(r.n)
+    // DilithiumVector version
+    func UseHint(_ h: DilithiumVector, _ r: DilithiumVector) -> DilithiumVector {
+        var x = DilithiumVector(r.n)
         for i in 0 ..< r.n {
             x.polynomial[i] = UseHint(h.polynomial[i], r.polynomial[i])
         }

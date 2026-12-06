@@ -1,12 +1,12 @@
 //
-//  Polynomial.swift
+//  KyberPolynomial.swift
 //  SwiftKyber
 //
 //  Created by Leif Ibsen on 09/10/2023.
 //
 
-// Polynomials of degree 255
-struct Polynomial: Equatable {
+// KyberPolynomials of degree 255
+struct KyberPolynomial: Equatable, Sendable {
     
     // 17 ^ bitreversal(i) mod Kyber.Q, for i in 0 ..< 128
     static let zetas1 = [
@@ -43,16 +43,16 @@ struct Polynomial: Equatable {
         self.coefficients = coefficients
     }
     
-    func Compress(_ d: Int) -> Polynomial {
-        var x = Polynomial()
+    func Compress(_ d: Int) -> KyberPolynomial {
+        var x = KyberPolynomial()
         for i in 0 ..< 256 {
             x[i] = Kyber.Compress(self[i], d)
         }
         return x
     }
 
-    func Decompress(_ d: Int) -> Polynomial {
-        var x = Polynomial()
+    func Decompress(_ d: Int) -> KyberPolynomial {
+        var x = KyberPolynomial()
         for i in 0 ..< 256 {
             x[i] = Kyber.Decompress(self[i], d)
         }
@@ -64,14 +64,14 @@ struct Polynomial: Equatable {
         return Kyber.ByteEncode(self.coefficients, d)
     }
 
-    static func ByteDecode(_ bytes: Bytes, _ d: Int) -> Polynomial {
+    static func ByteDecode(_ bytes: Bytes, _ d: Int) -> KyberPolynomial {
         assert(bytes.count == d * 32)
-        return Polynomial(Kyber.ByteDecode(bytes, d))
+        return KyberPolynomial(Kyber.ByteDecode(bytes, d))
     }
 
     // Number Theoretic Transform
     // [FIPS203] - Algorithm 9
-    func NTT() -> Polynomial {
+    func NTT() -> KyberPolynomial {
         var f = self.coefficients
         var k = 1
         var len = 128
@@ -79,7 +79,7 @@ struct Polynomial: Equatable {
             while len >= 2 {
                 var start = 0
                 while start < 256 {
-                    let zeta = Polynomial.zetas1[k]
+                    let zeta = KyberPolynomial.zetas1[k]
                     k += 1
                     for j in start ..< start + len {
                         let t = Kyber.reduceModQ(zeta * fU[j + len])
@@ -91,12 +91,12 @@ struct Polynomial: Equatable {
                 len >>= 1
             }
         }
-        return Polynomial(f)
+        return KyberPolynomial(f)
     }
 
     // Inverse Number Theoretic Transform
     // [FIPS203] - Algorithm 10
-    func INTT() -> Polynomial {
+    func INTT() -> KyberPolynomial {
         var f = self.coefficients
         var k = 127
         var len = 2
@@ -104,7 +104,7 @@ struct Polynomial: Equatable {
             while len <= 128 {
                 var start = 0
                 while start < 256 {
-                    let zeta = Polynomial.zetas1[k]
+                    let zeta = KyberPolynomial.zetas1[k]
                     k -= 1
                     for j in start ..< start + len {
                         let t = fU[j]
@@ -119,12 +119,12 @@ struct Polynomial: Equatable {
                 fU[i] = Kyber.reduceModQ(fU[i] * 3303)  // 3303 = 128^-1 mod 3329
             }
         }
-        return Polynomial(f)
+        return KyberPolynomial(f)
     }
 
     // f * g
     // [FIPS203] - Algorithm 11
-    static func *(_ f: Polynomial, _ g: Polynomial) -> Polynomial {
+    static func *(_ f: KyberPolynomial, _ g: KyberPolynomial) -> KyberPolynomial {
         var h = [Int](repeating: 0, count: 256)
         for i in stride(from: 0, to: 256, by: 2) {
             let x1 = f[i]
@@ -135,32 +135,32 @@ struct Polynomial: Equatable {
             h[i] = Kyber.addModQ(Kyber.reduceModQ(x1 * y1), Kyber.reduceModQ(z * Kyber.reduceModQ(x2 * y2)))
             h[i + 1] = Kyber.addModQ(Kyber.reduceModQ(x2 * y1), Kyber.reduceModQ(x1 * y2))
         }
-        return Polynomial(h)
+        return KyberPolynomial(h)
     }
 
     // p1 + p2
-    static func +(_ p1: Polynomial, _ p2: Polynomial) -> Polynomial {
+    static func +(_ p1: KyberPolynomial, _ p2: KyberPolynomial) -> KyberPolynomial {
         var sum = p1
         sum += p2
         return sum
     }
 
     // p1 += p2
-    static func +=(_ p1: inout Polynomial, _ p2: Polynomial) {
+    static func +=(_ p1: inout KyberPolynomial, _ p2: KyberPolynomial) {
         for i in 0 ..< 256 {
             p1[i] = Kyber.addModQ(p1[i], p2[i])
         }
     }
 
     // p1 - p2
-    static func -(_ p1: Polynomial, _ p2: Polynomial) -> Polynomial {
+    static func -(_ p1: KyberPolynomial, _ p2: KyberPolynomial) -> KyberPolynomial {
         var diff = p1
         diff -= p2
         return diff
     }
     
     // p1 -= p2
-    static func -=(_ p1: inout Polynomial, _ p2: Polynomial) {
+    static func -=(_ p1: inout KyberPolynomial, _ p2: KyberPolynomial) {
         for i in 0 ..< 256 {
             p1[i] = Kyber.subModQ(p1[i], p2[i])
         }
@@ -168,7 +168,7 @@ struct Polynomial: Equatable {
     
 }
 
-extension Polynomial {
+extension KyberPolynomial {
     
     subscript(i: Int) -> Int {
         get {
