@@ -70,9 +70,13 @@ conventions for `SwiftPQC`.
 - Files under `Sources/SwiftPQC/Upstream/` intentionally retain their original
   `Leif Ibsen` MIT copyright notices rather than `SwiftPQC` SPDX headers;
   `scripts/check-source-headers.py` explicitly excludes that directory.
-- `Sources/SwiftPQC/ConstantTime.swift` uses an `@inline(never)` opaque barrier
-  to discourage dead-store elimination in pure Swift without C headers; its
-  compiler/ARC limits are intentionally documented in `docs/security.md`.
+- `Sources/SwiftPQC/ConstantTime.swift` funnels every wipe through
+  `ConstantTime.secureZero`, marked `@inline(never) @_optimize(none)` so the zero
+  stores are emitted as written and the function is `optnone noinline` in LLVM
+  IR (pure Swift has no `volatile` or `memset_s`). Do not remove `@_optimize(none)`
+  or replace it with an empty barrier function: an earlier empty barrier was
+  deleted by whole-module optimization. `scripts/check-wipe-barrier.py` enforces
+  this in CI.
 - `Sources/SwiftPQC/SharedSecret.swift` uses `final class SecretBox: @unchecked Sendable`
   with immutable byte storage after initialization and `deinit` wiping so value
   copies of private keys and shared secrets do not duplicate secret buffers.

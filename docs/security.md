@@ -95,9 +95,17 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
 
 ### Explicit Pure-Swift Limitations (Not Guaranteed)
 - **Compiler optimizations:** Swift / LLVM provides no language-level guarantee
-  that arithmetic, array indexing, or `ConstantTime.wipe` will remain strictly
-  constant-time or immune to Dead-Store Elimination across all compiler versions
-  and target architectures.
+  that arithmetic or array indexing will remain strictly constant-time across all
+  compiler versions and target architectures.
+- **Wipe stores and dead-store elimination:** Every `ConstantTime.wipe` funnels
+  into `ConstantTime.secureZero`, which is `@inline(never) @_optimize(none)`. The
+  compiler emits its stores as written and marks it `optnone noinline` in LLVM IR,
+  so the optimizer cannot treat the call as side-effect free and delete it or its
+  stores. (An earlier empty "barrier" function was removed entirely by
+  whole-module optimization; it was absent from optimized binaries.)
+  `scripts/check-wipe-barrier.py` checks the optimized IR on macOS and Linux CI.
+  `@_optimize(none)` is an underscored compiler attribute, so this relies on
+  current Swift compiler behaviour rather than a language guarantee.
 - **Zeroization is best-effort:** Swift arrays are copy-on-write, so
   `ConstantTime.wipe` only reaches the original storage when the array is
   uniquely referenced at the point of the wipe; if another reference exists, it

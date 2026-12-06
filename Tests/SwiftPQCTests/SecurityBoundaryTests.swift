@@ -206,6 +206,24 @@ final class SecurityBoundaryTests: XCTestCase {
 
     // MARK: - Zeroization of Secret Intermediates
 
+    func testSecureZeroClearsUnalignedTails() {
+        // Cover lengths below, at, and between multiples of the 8-byte word store, and
+        // offsets that make the bulk stores unaligned; bytes outside the range must survive.
+        let guardByte: UInt8 = 0xA5
+        let guardCount = 3
+        for length in 0...19 {
+            for offset in 0..<guardCount {
+                var buffer = [UInt8](repeating: guardByte, count: length + 2 * guardCount)
+                buffer.withUnsafeMutableBytes { raw in
+                    ConstantTime.secureZero(raw.baseAddress! + offset, byteCount: length)
+                }
+                XCTAssertTrue(buffer[offset..<offset + length].allSatisfy { $0 == 0 })
+                XCTAssertTrue(buffer[..<offset].allSatisfy { $0 == guardByte })
+                XCTAssertTrue(buffer[(offset + length)...].allSatisfy { $0 == guardByte })
+            }
+        }
+    }
+
     func testWipeHelpersZeroTheirTargets() {
         var ints: [Int] = [1, -2, Int.max, Int.min]
         ConstantTime.wipe(&ints)

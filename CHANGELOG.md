@@ -20,7 +20,14 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   `checkNorm` on secret values) use sign masks. Outputs are unchanged.
 - Best-effort zeroization of per-operation secret intermediates: ML-KEM-768 keygen / encapsulation / decapsulation (`d`, `z`, `m`, `sigma`, `r`, decoded `s_hat`, `m'`, `K'`, implicit-rejection key, noise vectors), ML-DSA-65 keygen / expanded-key validation / signing (`rho'`, `K`, `s1`, `s2`, `t0` and NTT forms, `mu`, `rnd`, `y`, `w`, rejected candidates and their challenges), and Keccak lanes / sponge state on reset and deallocation, and XOF buffers on deallocation. Adds `ConstantTime.wipe` overloads for `[Int]` and `[UInt64]` and internal polynomial / vector `wipe()` helpers. No public API or byte output changes. See `docs/security.md` for copy-on-write / ARC / optimizer limits.
 
+- Zeroization now goes through a single `@inline(never) @_optimize(none)`
+  `ConstantTime.secureZero`. The previous empty `optimizationBarrier` was removed
+  by whole-module optimization (confirmed with IDA Pro on optimized arm64 and
+  x86_64 builds), so it gave no protection against dead-store elimination.
+
 ### Added
+- `scripts/check-wipe-barrier.py` (macOS and Linux CI): fails if `secureZero`
+  loses `optnone`/`noinline`, stops writing memory, or any `wipe` stops calling it.
 - `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic
   against the FIPS 203 / FIPS 204 reference formulations (exhaustive for
   `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,

@@ -198,7 +198,7 @@
   "automated_integration_testing_status": "Met",
   "automated_integration_testing_justification": "CI runs standalone SwiftPM consumer integration tests (Examples/SwiftPQCConsumer), 195 NIST ACVP vectors, iOS Simulator xcodebuild tests, Linux swift:6.0-noble tests, Apple CryptoKit interop, and OpenSSL 3.5+ interop (.github/workflows/ci.yml).",
   "regression_tests_added50_status": "Met",
-  "regression_tests_added50_justification": "10/10 (100%) of recorded porting, concurrency, constant-time, validation, fuzzing, and tooling defects are backed by automated regression tests documented in https://github.com/Jeon1691/swift-pqc/blob/main/docs/regression-audit.md",
+  "regression_tests_added50_justification": "11/11 (100%) of recorded porting, concurrency, constant-time, validation, fuzzing, and tooling defects are backed by automated regression tests documented in https://github.com/Jeon1691/swift-pqc/blob/main/docs/regression-audit.md",
   "test_statement_coverage80_status": "Met",
   "test_statement_coverage80_justification": "Linux CI measures 93.3%/93.4% line coverage on Sources/SwiftPQC/ via SwiftPM llvm-cov, enforces a hard >= 80.0% gate in scripts/llvm-cov-to-sonar.py, and uploads coverage to https://sonarcloud.io/project/overview?id=Jeon1691_swift-pqc",
   "test_policy_mandated_status": "Met",

@@ -64,14 +64,14 @@ enum ConstantTime {
     }
 
     /// Best-effort zeroization of a mutable byte buffer.
+    ///
+    /// Only reaches the original storage when `bytes` is uniquely referenced; a shared
+    /// copy-on-write buffer is copied first and only the copy is zeroed.
     @inline(never)
     static func wipe(_ bytes: inout [UInt8]) {
         bytes.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return }
-            for i in 0..<raw.count {
-                base.storeBytes(of: UInt8(0), toByteOffset: i, as: UInt8.self)
-            }
-            optimizationBarrier(base, raw.count)
+            secureZero(base, byteCount: raw.count)
         }
     }
 
@@ -94,17 +94,32 @@ enum ConstantTime {
     private static func zeroize<T: FixedWidthInteger>(_ values: inout [T]) {
         values.withUnsafeMutableBufferPointer { buffer in
             guard let base = buffer.baseAddress else { return }
-            for i in 0..<buffer.count {
-                base[i] = 0
-            }
-            optimizationBarrier(UnsafeMutableRawPointer(base), buffer.count * MemoryLayout<T>.stride)
+            secureZero(UnsafeMutableRawPointer(base), byteCount: buffer.count * MemoryLayout<T>.stride)
         }
     }
 
+    /// Width of the stores used by `secureZero` for the bulk of a buffer.
+    private static let secureZeroWordSize = MemoryLayout<UInt64>.size
+
+    /// Writes zeros over `byteCount` bytes at `base`; every wipe funnels through here.
+    ///
+    /// Pure Swift has no `volatile` store or `memset_s`, and an empty "barrier" function is
+    /// removed by whole-module optimization (it was absent from optimized binaries). Instead
+    /// this function is excluded from optimization: `@_optimize(none)` makes the compiler emit
+    /// the stores as written and mark the function `optnone noinline` in LLVM IR, so neither the
+    /// SIL nor the LLVM optimizer can infer it is side-effect free and delete the call or its
+    /// stores in callers. `scripts/check-wipe-barrier.py` verifies this in CI.
     @inline(never)
-    private static func optimizationBarrier(_ ptr: UnsafeMutableRawPointer, _ count: Int) {
-        // Opaque non-inlined function call to discourage dead-store elimination
-        // of the preceding zero-fill loop in pure Swift without C headers.
-        _ = (ptr, count)
+    @_optimize(none)
+    static func secureZero(_ base: UnsafeMutableRawPointer, byteCount: Int) {
+        var offset = 0
+        while byteCount - offset >= secureZeroWordSize {
+            base.storeBytes(of: UInt64(0), toByteOffset: offset, as: UInt64.self)
+            offset += secureZeroWordSize
+        }
+        while offset < byteCount {
+            base.storeBytes(of: UInt8(0), toByteOffset: offset, as: UInt8.self)
+            offset += 1
+        }
     }
 }
