@@ -149,8 +149,9 @@ public enum MLKEM768: Sendable {
 
         /// Loads an ML-KEM-768 private key from its 2,400-byte FIPS 203 expanded decapsulation key.
         ///
-        /// Performs the mandatory FIPS 203 §7.3 decapsulation key checks (exact length,
-        /// embedded `H(ek)` hash verification, and embedded `ek` modulus check). Keys loaded
+        /// Performs the FIPS 203 §7.3 decapsulation key checks (exact length and embedded
+        /// `H(ek)` hash verification) plus an additional, stricter modulus check on the
+        /// embedded `ek` (the §7.2 encapsulation-key check). Keys loaded
         /// in expanded form do not expose `seedRepresentation` (`nil`).
         public init<D: DataProtocol>(expandedRepresentation: D) throws {
             var dkBytes = Array(expandedRepresentation)

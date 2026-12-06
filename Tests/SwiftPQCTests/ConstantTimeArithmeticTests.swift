@@ -202,4 +202,73 @@ final class ConstantTimeArithmeticTests: XCTestCase {
             XCTAssertEqual(ConstantTime.isNonZero(x), 1)
         }
     }
+
+    func testDilithiumBarrettMultiplierIsCeilingOfTwoTo70OverQ() {
+        // M * Q = 2^70 + e with 0 <= e < Q, i.e. M = ceil(2^70 / Q).
+        let product = Dilithium.barrettMultiplier.multipliedFullWidth(by: UInt64(Dilithium.Q))
+        XCTAssertEqual(product.high, 1 << (Dilithium.barrettShift - UInt64.bitWidth))
+        XCTAssertLessThan(product.low, UInt64(Dilithium.Q))
+        // Every lifted input stays below 2^47, the bound the exactness argument needs.
+        XCTAssertLessThan(2 * Dilithium.barrettBias, 1 << 47)
+    }
+
+    func testDilithiumModQMatchesReferenceAcrossFullDomain() {
+        var mismatches = 0
+        let bound = Dilithium.Q * Dilithium.Q - 1
+        // Residue-class boundaries around multiples of Q at the ends of the domain.
+        for k in [-(Dilithium.Q - 1), -1, 0, 1, Dilithium.Q - 1] {
+            for delta in -2...2 {
+                let r = k * Dilithium.Q + delta
+                guard -bound <= r && r <= bound else { continue }
+                if Dilithium.modQ(r) != ((r % Dilithium.Q) + Dilithium.Q) % Dilithium.Q { mismatches += 1 }
+                if Dilithium.modPMQ(r) != Self.referenceModPMQ(r) { mismatches += 1 }
+            }
+        }
+        let sampleCount = 200_000
+        let seed: UInt64 = 0x5EED_0F_B4  // arbitrary fixed seed for reproducibility
+        var rng = SplitMix64(seed: seed)
+        for _ in 0..<sampleCount {
+            let r = Int.random(in: -bound...bound, using: &rng)
+            if Dilithium.modQ(r) != ((r % Dilithium.Q) + Dilithium.Q) % Dilithium.Q { mismatches += 1 }
+            if Dilithium.modPMQ(r) != Self.referenceModPMQ(r) { mismatches += 1 }
+        }
+        XCTAssertEqual(mismatches, 0)
+    }
+
+    func testDilithiumCoeffFromHalfByteMatchesReferenceExhaustively() {
+        for parameterSet in [Dilithium(.ML_DSA_44), Dilithium(.ML_DSA_65)] {
+            for b in 0..<16 {
+                let expected: Int
+                if parameterSet.eta == 2 && b < 15 {
+                    expected = 2 - b % 5
+                } else if parameterSet.eta == 4 && b < 9 {
+                    expected = 4 - b
+                } else {
+                    expected = Dilithium.BLANK
+                }
+                XCTAssertEqual(parameterSet.CoeffFromHalfByte(Byte(b)), expected, "eta \(parameterSet.eta) b \(b)")
+            }
+        }
+    }
+
+    func testKyberByteEncodeMatchesReference() {
+        let samplesPerWidth = 20
+        let seed: UInt64 = 0xB17E_E9C0  // arbitrary fixed seed for reproducibility
+        var rng = SplitMix64(seed: seed)
+        for d in 1...12 {
+            for _ in 0..<samplesPerWidth {
+                let F = (0..<256).map { _ in Int.random(in: 0..<(1 << d), using: &rng) }
+                var expected = Bytes(repeating: 0, count: d << 5)
+                var id = 0
+                for i in 0..<256 {
+                    for j in 0..<d where F[i] & (1 << j) != 0 {
+                        expected[(id + j) >> 3] |= Byte(1) << ((id + j) & 0x7)
+                    }
+                    id += d
+                }
+                XCTAssertEqual(Kyber.ByteEncode(F, d), expected, "d \(d)")
+                XCTAssertEqual(Kyber.ByteDecode(expected, d), d == 12 ? F.map { Kyber.reduceModQ($0) } : F)
+            }
+        }
+    }
 }

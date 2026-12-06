@@ -145,7 +145,9 @@ struct Kyber: Sendable {
         var id = 0
         for i in 0 ..< 256 {
             for j in 0 ..< d {
-                let bit = F[i] & (1 << j) != 0 ? Byte(1) : Byte(0)
+                // Direct bit extraction: a `? 1 : 0` here compiles to a branch on secret
+                // key / message bits in unoptimized builds.
+                let bit = Byte(truncatingIfNeeded: (F[i] >> j) & 1)
                 x[(id + j) >> 3] |= bit << ((id + j) & 0x7)
             }
             id += d

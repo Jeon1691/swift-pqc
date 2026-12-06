@@ -77,6 +77,11 @@ conventions for `SwiftPQC`.
   or replace it with an empty barrier function: an earlier empty barrier was
   deleted by whole-module optimization. `scripts/check-wipe-barrier.py` enforces
   this in CI.
+- Arithmetic on secret coefficients or bits (ML-KEM / ML-DSA reductions,
+  rounding, encoders, samplers) must not use `%` or `/`, nor `? :` / `if` on
+  secret values: unoptimized builds compile them to hardware division and
+  branches. Use the existing multiply-shift and mask helpers.
+  `scripts/check-secret-arithmetic.py` checks the listed routines in CI.
 - `Sources/SwiftPQC/SharedSecret.swift` uses `final class SecretBox: @unchecked Sendable`
   with immutable byte storage after initialization and `deinit` wiping so value
   copies of private keys and shared secrets do not duplicate secret buffers.
