@@ -249,18 +249,25 @@ struct Dilithium: Sendable {
         var h = DilithiumVector(self.k)
         var cTilde: Bytes = []
         var zhBlank = true
+        // z and h start as fresh zero vectors; only wipe them once they hold a candidate.
+        var hHoldsCandidate = false
         while zhBlank {
             var y = ExpandMask(rho1, kappa)
             var yHat = y.NTT()
             var w = (aHat * yHat).INTT()
-            let w1 = HighBits(w)
-            cTilde = XOF(.XOF256, my + w1Encode(w1)).read(self.lambda >> 2)
-            let c = SampleInBall(cTilde)
-            let cHat = c.NTT()
+            var w1 = HighBits(w)
+            var challengeInput = my + w1Encode(w1)
+            // A rejected attempt's challenge depends on its w1 (and so on y); wipe it on retry.
+            ConstantTime.wipe(&cTilde)
+            cTilde = XOF(.XOF256, challengeInput).read(self.lambda >> 2)
+            var c = SampleInBall(cTilde)
+            var cHat = c.NTT()
             var cs1 = (cHat * s1Hat).INTT()
             var cs2 = (cHat * s2Hat).INTT()
             // A rejected z would leak information about s1, so wipe it before it is replaced.
-            z.wipe()
+            if kappa > 0 {
+                z.wipe()
+            }
             z = y + cs1
             var wMinusCs2 = w - cs2
             var r0 = LowBits(wMinusCs2)
@@ -270,8 +277,11 @@ struct Dilithium: Sendable {
                 var ct0 = (cHat * t0Hat).INTT()
                 var minusCt0 = -ct0
                 var hintInput = wMinusCs2 + ct0
-                h.wipe()
+                if hHoldsCandidate {
+                    h.wipe()
+                }
                 h = MakeHint(minusCt0, hintInput)
+                hHoldsCandidate = true
                 if ct0.checkNorm(self.gamma2) || h.OneCount() > self.omega {
                     zhBlank = true
                 } else {
@@ -284,6 +294,10 @@ struct Dilithium: Sendable {
             y.wipe()
             yHat.wipe()
             w.wipe()
+            w1.wipe()
+            ConstantTime.wipe(&challengeInput)
+            c.wipe()
+            cHat.wipe()
             cs1.wipe()
             cs2.wipe()
             wMinusCs2.wipe()

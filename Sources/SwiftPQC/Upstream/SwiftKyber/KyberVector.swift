@@ -37,7 +37,7 @@ struct KyberVector: Equatable, Sendable {
         // Pre-size the output so appends never reallocate (and abandon partial copies of
         // secret encodings), and wipe each per-polynomial chunk once it has been appended.
         var x: Bytes = []
-        x.reserveCapacity(self.n * (d << 5))
+        x.reserveCapacity(self.n * (d << 5))  // ByteEncode_d emits 32 * d bytes per polynomial
         for i in 0 ..< self.n {
             var chunk = self[i].ByteEncode(d)
             x += chunk

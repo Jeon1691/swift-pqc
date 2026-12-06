@@ -138,8 +138,10 @@ import commit:
      `s2`, `NTT(s1)`, `t`, `t0`; `validateAndDerivePublicKey` wipes decoded `K`,
      `s1`, `s2`, `t0`, `NTT(s1)`, `t`, derived `t0`; `SignInternal` wipes decoded
      `K`, `s1`, `s2`, `t0`, their NTT forms, `mu`, `K || rnd || mu`, `rho''`,
-     and per-attempt `y`, `NTT(y)`, `w`, `c*s1`, `c*s2`, `w - c*s2`, `r0`,
-     `c*t0`, `-c*t0`, the hint input, and rejected `z` / `h`; `skEncode`
+     and per-attempt `y`, `NTT(y)`, `w`, `w1`, `mu || w1Encode(w1)`, `c`,
+     `NTT(c)`, `c*s1`, `c*s2`, `w - c*s2`, `r0`, `c*t0`, `-c*t0`, the hint
+     input, and rejected `z` / `h` / `c~` (`z` and `h` are only wiped once they
+     hold a candidate, so the first attempt does not copy shared zero buffers); `skEncode`
      pre-sizes `sk` and wipes packed secret chunks; `skDecode` wipes per-
      polynomial input chunk copies; `ExpandS` / `ExpandMask` wipe their
      `rho' || nonce` seeds and `ExpandMask` its XOF output; `RejBoundedPoly`

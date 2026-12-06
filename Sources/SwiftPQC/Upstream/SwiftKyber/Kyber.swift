@@ -427,7 +427,9 @@ struct Kyber: Sendable {
             ConstantTime.wipe(&jInput)
             ConstantTime.wipe(&K)
         }
-        let c1 = K_PKEEncrypt(Bytes(ekPKE), m1, r1)
+        // c1 is a deterministic function of m', so it is as sensitive as m' itself.
+        var c1 = K_PKEEncrypt(Bytes(ekPKE), m1, r1)
+        defer { ConstantTime.wipe(&c1) }
         let mask = ConstantTime.equalMask(c, c1)
         return ConstantTime.select(mask: mask, ifTrue: K1, ifFalse: K)
     }

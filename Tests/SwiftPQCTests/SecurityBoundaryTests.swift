@@ -296,6 +296,11 @@ final class SecurityBoundaryTests: XCTestCase {
         XCTAssertTrue(keccak.lanes.contains { $0 != 0 })
         let output = shake.digest(500)
         XCTAssertEqual(output.count, 500)
+        // Known answer: SHA3-256(SHAKE256(0x5A * 300, 500 bytes)), from Python's hashlib.
+        XCTAssertEqual(
+            Kyber.H(output).map { String(format: "%02x", $0) }.joined(),
+            "c5eab896cb01b06585a2073851f460ca7b0ee2e764119a1bf38e80c57b05ac10"
+        )
         XCTAssertTrue(keccak.lanes.allSatisfy { $0 == 0 })
         XCTAssertTrue(shake.shake.sha3.S.allSatisfy { $0 == 0 })
 
@@ -308,6 +313,11 @@ final class SecurityBoundaryTests: XCTestCase {
             pieces += chunked.read(size)
         }
         XCTAssertEqual(pieces, oneShot)
+        // Known answer: SHA3-256(SHAKE128(0x3C * 34, 1000 bytes)), from Python's hashlib.
+        XCTAssertEqual(
+            Kyber.H(oneShot).map { String(format: "%02x", $0) }.joined(),
+            "c80aec886e19cca945def5fad4a80ac3eb82629da5a1b11c8a6c3af23cda56a7"
+        )
     }
 
     func testConcurrentOperationsAreThreadSafe() async throws {

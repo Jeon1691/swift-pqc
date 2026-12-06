@@ -84,12 +84,13 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   `G` / `J` outputs (`K'`, implicit-rejection key), the noise vectors, and the
   hash inputs that contain them. ML-DSA key generation, expanded-key validation,
   and signing wipe `rho'`, `K`, decoded `s1` / `s2` / `t0` and their NTT forms,
-  `t`, `mu`, `rnd`, the per-attempt mask `y`, `w`, `c*s1`, `c*s2`, `c*t0`, and
-  rejected `z` / hint candidates. Polynomial and vector intermediates are
+  `t`, `mu`, `rnd`, the per-attempt mask `y`, `w`, `w1`, the challenge input,
+  `c`, `c*s1`, `c*s2`, `c*t0`, and rejected `z` / hint / challenge candidates. Polynomial and vector intermediates are
   zeroed through `ConstantTime.wipe` overloads for `[Int]` / `[UInt64]`.
 - **Keccak state hygiene:** SHA3 / SHAKE resets zero the Keccak lanes and sponge
   state in place, and SHA3, `MessageDigest`, and XOF instances wipe their lanes,
-  sponge state, and output buffers in `deinit`. Squeeze buffers are pre-sized so
+  sponge state, and output buffers in `deinit` (XOF has no reset; its buffer is
+  wiped only on deallocation). Squeeze buffers are pre-sized so
   growth never abandons partially filled copies of hash output.
 
 ### Explicit Pure-Swift Limitations (Not Guaranteed)
