@@ -8,7 +8,7 @@ created solo-maintainer repository.
 
 | Alert | Rule ID | Status | Remediation / Tracking |
 | --- | --- | --- | --- |
-| #1 | `BranchProtectionID` | Resolved in repo settings | Active `Protect default branch and main` ruleset (`28851908`) requires PRs, thread resolution, signed commits, strict up-to-date status checks, and blocks deletion/force-push (`bypass_actors: []`). Tag ruleset (`28851909`) protects `refs/tags/v*`. Re-evaluated automatically on next `main` push. |
+| #1 | `BranchProtectionID` | Improved (`0/10` → `4/10`); Tier 2 approver cap for solo maintainer | Active `Protect default branch and main` ruleset (`28851908`) requires PRs, thread resolution, signed commits, strict up-to-date status checks, and blocks deletion/force-push (`bypass_actors: []`). Tag ruleset (`28851909`) protects `refs/tags/v*`. Scorecard verified `4/10` (full Tier 1 + strict checks/PRs/admins); requiring `≥1` approving review is deferred until a second maintainer joins so the solo maintainer is not locked out. |
 | #2 | `SASTID` | Resolved via PR #4 | Added `.github/workflows/codeql.yml` analyzing `actions`, `python`, and `swift` (`github/codeql-action` SHA-pinned `v4.39.5`). |
 | #3 | `FuzzingID` | Resolved via PR #5 | Added standalone Swift `libFuzzer` harness (`Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift`, `@_cdecl("LLVMFuzzerTestOneInput")`), synthetic seeds, and Linux `swift:6.0-noble` fuzzing job in `.github/workflows/security.yml`. |
 | #4 | `CodeReviewID` | Inherent (solo maintainer) | `GOVERNANCE.md` documents a bus factor of one; GitHub does not allow self-approval. All changes enter `main` through PRs with required CI checks, without claiming independent two-person approval. |

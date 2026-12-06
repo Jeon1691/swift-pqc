@@ -30,7 +30,7 @@ jobs:
           python3 scripts/check-no-deps.py
       - name: Build strict concurrency and run Release tests
         run: |
-          swift build -Xswiftc -strict-concurrency=complete
+          swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete
           swift test -c release
       - name: Consumer SPM smoke test
         run: |
