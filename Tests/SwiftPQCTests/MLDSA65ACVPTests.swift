@@ -21,7 +21,8 @@ final class MLDSA65ACVPTests: XCTestCase {
                 let expectedSK = TestHelpers.hexToData(try XCTUnwrap(tc["sk"] as? String))
 
                 let privateKey = try MLDSA65.PrivateKey(seedRepresentation: seed)
-                XCTAssertEqual(privateKey.publicKey.rawRepresentation, expectedPK, "tcId \(tc["tcId"] ?? "?") pk mismatch")
+                XCTAssertEqual(
+                    privateKey.publicKey.rawRepresentation, expectedPK, "tcId \(tc["tcId"] ?? "?") pk mismatch")
                 XCTAssertEqual(privateKey.expandedRepresentation, expectedSK, "tcId \(tc["tcId"] ?? "?") sk mismatch")
                 XCTAssertEqual(privateKey.seedRepresentation, seed)
 

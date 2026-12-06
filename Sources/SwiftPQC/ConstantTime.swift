@@ -13,7 +13,7 @@ enum ConstantTime {
             return 0x00
         }
         var diff: UInt8 = 0
-        for i in 0 ..< a.count {
+        for i in 0..<a.count {
             diff |= a[i] ^ b[i]
         }
         diff |= diff >> 4
@@ -35,7 +35,7 @@ enum ConstantTime {
         precondition(a.count == b.count)
         let invMask: UInt8 = ~mask
         var out = [UInt8](repeating: 0, count: a.count)
-        for i in 0 ..< a.count {
+        for i in 0..<a.count {
             out[i] = (a[i] & mask) | (b[i] & invMask)
         }
         return out
@@ -53,7 +53,7 @@ enum ConstantTime {
     static func wipe(_ bytes: inout [UInt8]) {
         bytes.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress else { return }
-            for i in 0 ..< raw.count {
+            for i in 0..<raw.count {
                 base.storeBytes(of: UInt8(0), toByteOffset: i, as: UInt8.self)
             }
             optimizationBarrier(base, raw.count)

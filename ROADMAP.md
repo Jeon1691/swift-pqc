@@ -1,8 +1,8 @@
-# Roadmap
+# Roadmap (December 2026 – December 2027)
 
-This roadmap describes direction, not delivery dates or guarantees. The sole
-maintainer prioritizes reproducible cryptographic defects, standards conformance,
-and regressions ahead of new features.
+This 12-month roadmap describes direction, not delivery dates or guarantees. The
+sole maintainer prioritizes reproducible cryptographic defects, standards
+conformance, and regressions ahead of new features.
 
 ## Planned Work
 

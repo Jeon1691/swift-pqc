@@ -22,7 +22,8 @@ final class MLKEM768ACVPTests: XCTestCase {
                 let expectedDK = TestHelpers.hexToData(try XCTUnwrap(tc["dk"] as? String))
 
                 let privateKey = try MLKEM768.PrivateKey(seedRepresentation: Data(d + z))
-                XCTAssertEqual(privateKey.publicKey.rawRepresentation, expectedEK, "tcId \(tc["tcId"] ?? "?") ek mismatch")
+                XCTAssertEqual(
+                    privateKey.publicKey.rawRepresentation, expectedEK, "tcId \(tc["tcId"] ?? "?") ek mismatch")
                 XCTAssertEqual(privateKey.expandedRepresentation, expectedDK, "tcId \(tc["tcId"] ?? "?") dk mismatch")
                 XCTAssertEqual(privateKey.seedRepresentation, Data(d + z))
 
@@ -62,7 +63,9 @@ final class MLKEM768ACVPTests: XCTestCase {
                     let publicKey = try MLKEM768.PublicKey(rawRepresentation: ek)
                     let result = try publicKey.encapsulateDeterministic(message: m)
                     XCTAssertEqual(result.encapsulated, expectedC, "encapsulation tcId \(tc["tcId"] ?? "?") c mismatch")
-                    XCTAssertEqual(result.sharedSecret.rawRepresentation, expectedK, "encapsulation tcId \(tc["tcId"] ?? "?") k mismatch")
+                    XCTAssertEqual(
+                        result.sharedSecret.rawRepresentation, expectedK,
+                        "encapsulation tcId \(tc["tcId"] ?? "?") k mismatch")
                     encapsCount += 1
                 }
 
@@ -74,7 +77,8 @@ final class MLKEM768ACVPTests: XCTestCase {
 
                     let privateKey = try MLKEM768.PrivateKey(expandedRepresentation: dk)
                     let sharedSecret = try privateKey.decapsulate(c)
-                    XCTAssertEqual(sharedSecret.rawRepresentation, expectedK, "decapsulation tcId \(tc["tcId"] ?? "?") k mismatch")
+                    XCTAssertEqual(
+                        sharedSecret.rawRepresentation, expectedK, "decapsulation tcId \(tc["tcId"] ?? "?") k mismatch")
                     decapsCount += 1
                 }
 

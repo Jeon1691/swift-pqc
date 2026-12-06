@@ -140,13 +140,15 @@ Measured via `PerformanceBenchmarkTests`:
 ## Documentation
 
 - [docs/interfaces.md](docs/interfaces.md) — Complete public Swift API reference (`MLKEM768`, `MLDSA65`, `KEM`, `SharedSecret`, `SwiftPQCError`) and Apple CryptoKit wire mapping
+- [docs/architecture.md](docs/architecture.md) — Module layout, ML-KEM-768 / ML-DSA-65 data flows, and trust boundaries
+- [docs/assurance-case.md](docs/assurance-case.md) — Security claims, threat controls, verification evidence, and residual risks
 - [UPSTREAM.md](UPSTREAM.md) — Pinned upstream commits (`leif-ibsen/SwiftKyber`, `SwiftDilithium`, `Digest`), verbatim SHA-256 checksums, and local patches
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Upstream MIT licenses and NIST ACVP attribution
 - [docs/security.md](docs/security.md) — Threat model, API security contracts, constant-time & memory limitations
-- [docs/testing.md](docs/testing.md) — NIST ACVP `v1.1.0.44`, Apple CryptoKit, OpenSSL 3.5+, and `xcodebuild` test commands
-- [docs/compiler-warnings.md](docs/compiler-warnings.md) — Compiler warning policy and `-warnings-as-errors` verification
-- [docs/builds.md](docs/builds.md) — Signed tags, verification keys, and clean-checkout SwiftPM checks
-- [docs/scorecard.md](docs/scorecard.md) · [docs/best-practices-assessment.md](docs/best-practices-assessment.md) · [docs/security-alerts.md](docs/security-alerts.md)
+- [docs/testing.md](docs/testing.md) · [docs/regression-audit.md](docs/regression-audit.md) — NIST ACVP `v1.1.0.44`, Apple CryptoKit, OpenSSL 3.5+, and regression defect ledger
+- [docs/compiler-warnings.md](docs/compiler-warnings.md) · [docs/hardening.md](docs/hardening.md) — `-warnings-as-errors` policy, pure-Swift safety, and ELF/Mach-O hardening checks
+- [docs/builds.md](docs/builds.md) — Repeatable builds, signed tags, SLSA provenance, and clean-checkout SwiftPM checks
+- [docs/scorecard.md](docs/scorecard.md) · [docs/best-practices-assessment.md](docs/best-practices-assessment.md) · [docs/best-practices-levels.md](docs/best-practices-levels.md) · [docs/security-alerts.md](docs/security-alerts.md)
 - [SECURITY.md](SECURITY.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## License

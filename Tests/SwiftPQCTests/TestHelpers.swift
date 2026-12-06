@@ -12,7 +12,7 @@ enum TestHelpers {
         var index = hex.startIndex
         while index < hex.endIndex {
             let nextIndex = hex.index(index, offsetBy: 2)
-            guard let byte = UInt8(hex[index ..< nextIndex], radix: 16) else {
+            guard let byte = UInt8(hex[index..<nextIndex], radix: 16) else {
                 fatalError("Invalid hex byte: \(hex[index ..< nextIndex])")
             }
             result.append(byte)
@@ -26,11 +26,13 @@ enum TestHelpers {
     }
 
     static func loadVectorJSON(named filename: String) throws -> [String: Any] {
-        guard let url = Bundle.module.url(
-            forResource: (filename as NSString).deletingPathExtension,
-            withExtension: (filename as NSString).pathExtension,
-            subdirectory: "Vectors"
-        ) else {
+        guard
+            let url = Bundle.module.url(
+                forResource: (filename as NSString).deletingPathExtension,
+                withExtension: (filename as NSString).pathExtension,
+                subdirectory: "Vectors"
+            )
+        else {
             throw NSError(
                 domain: "SwiftPQCTests",
                 code: 1,
