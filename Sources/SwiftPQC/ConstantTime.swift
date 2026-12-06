@@ -6,6 +6,21 @@
 /// See `docs/security.md` for pure-Swift compiler optimization and ARC/CoW limitations.
 enum ConstantTime {
 
+    /// Shift that moves an `Int`'s sign bit into every bit position.
+    private static let signShift = Int.bitWidth - 1
+
+    /// Returns `-1` (all bits set) when `x < 0`, else `0`, without branching.
+    @inline(__always)
+    static func signMask(_ x: Int) -> Int {
+        x >> signShift
+    }
+
+    /// Returns `1` when `x != 0`, else `0`, without branching.
+    @inline(__always)
+    static func isNonZero(_ x: Int) -> Int {
+        Int(bitPattern: UInt(bitPattern: x | (0 &- x)) >> UInt(signShift))
+    }
+
     /// Returns `0xFF` when `a` and `b` have equal length and identical bytes, else `0x00`.
     @inline(never)
     static func equalMask(_ a: [UInt8], _ b: [UInt8]) -> UInt8 {

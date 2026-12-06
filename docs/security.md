@@ -52,6 +52,24 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
 - **Division-free `Kyber.Compress`:** Replaced integer division by `q = 3329`
   (a known KyberSlash timing vector) with multiply-shift arithmetic verified
   bit-exact across all `x in 0..<3329` and `d in 1..<12`.
+- **Branch-free `Kyber.Decompress`:** Decapsulation re-encrypts the decrypted
+  message `m'`, so `Decompress` now uses `floor((q * y + 2^(d-1)) / 2^d)` instead
+  of branching on secret bits ("clangover" class). The `Kyber` modular helpers
+  use sign masks and `SamplePolyCBD` uses `nonzeroBitCount` instead of a lookup
+  table.
+- **Division-free, branch-free ML-DSA rounding:** `Decompose` (and therefore
+  `HighBits`, `LowBits`, `MakeHint`) and `Power2Round` use the pq-crystals
+  reference multiply-shift formulas instead of run-time division by `2 * gamma2`
+  and secret-dependent branches. Every signing attempt runs them on `w` and
+  `w - c*s2`, so the old code leaked through `sdiv` latency and branches.
+  Bit-exact equivalence is checked for every `r+ in 0..<q` and all three
+  parameter sets. `modQ` and `modPMQ` (used by `checkNorm` on secret values)
+  correct signs with masks. Reductions modulo the constant `q` rely on the
+  optimizer turning `% q` into multiply-high arithmetic: unoptimized (`-Onone`,
+  Debug) builds still emit hardware division there, so ship Release builds.
+  The remaining run-time divisions in the optimized arm64 build
+  (`UseHint` in verification, byte decoding, `w1Encode` and SHA-3 padding) act
+  only on public values or lengths.
 - **Thread safety:** Eliminated shared mutable hash instances (`Kyber` allocates
   local `MessageDigest`/`SHAKE` instances per call); all public types conform to
   `Sendable`.

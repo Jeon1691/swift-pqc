@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 During `0.x`, minor versions (`0.x.0`) may include breaking API changes; patch
 versions (`0.x.y`) are reserved for bug fixes and security patches.
 
-## [Unreleased] — Candidate `0.1.0-alpha.1`
+## [Unreleased]
+
+### Security
+- ML-KEM-768: `Kyber.Decompress` no longer branches on the decrypted message bits
+  during decapsulation re-encryption (timing side channel, "clangover" class).
+  `addModQ` / `subModQ` / `reduceModQ` and `SamplePolyCBD` are branch-free and
+  table-free.
+- ML-DSA-65: `Decompose`, `HighBits`, `LowBits`, `MakeHint` and `Power2Round` no
+  longer use run-time division by `2 * gamma2` or secret-dependent branches during
+  signing (timing side channel, KyberSlash class). `modQ` and `modPMQ` (used by
+  `checkNorm` on secret values) use sign masks. Outputs are unchanged.
+
+### Added
+- `ConstantTimeArithmeticTests`: bit-exact checks of the branch-free arithmetic
+  against the FIPS 203 / FIPS 204 reference formulations (exhaustive for
+  `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,
+  `subModQ` and `reduceModQ`; seeded random sampling for `MakeHint`).
+
+## [0.1.0-alpha.1] — 2026-12-06
 
 ### Added
 - Pure-Swift, zero-dependency `SwiftPQC` library target supporting:

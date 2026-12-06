@@ -117,11 +117,15 @@ struct Kyber: Sendable {
         return ((numerator * 20_642_679) >> 36) & ((1 << d) - 1)
     }
     
+    /// Branch-free Decompress_d(y) = round((q / 2^d) * y), computed as
+    /// floor((q * y + 2^(d-1)) / 2^d). The upstream version branched on the low bit of
+    /// q * y, which during decapsulation re-encryption is a secret-dependent branch on the
+    /// decrypted message m' (the "clangover" timing class).
+    /// Verified bit-exact across all y in 0..<2^d and d in 1..<12.
     static func Decompress(_ y: Int, _ d: Int) -> Int {
         assert(0 <= y && y < 1 << d)
         assert(0 < d && d < 12)
-        let yQ = (y * Kyber.Q) >> (d - 1)
-        return yQ & 1 == 1 ? (yQ >> 1) + 1 : yQ >> 1
+        return ((y * Kyber.Q) + (1 << (d - 1))) >> d
     }
 
     // [FIPS203] - Algorithm 5
@@ -195,7 +199,8 @@ struct Kyber: Sendable {
     // [FIPS203] - Algorithm 8
     static func SamplePolyCBD(_ B: Bytes, _ eta: Int) -> KyberPolynomial {
         assert(B.count == eta * 64)
-        let onebits: [Int] = [0, 1, 1, 2, 1, 2, 2, 3]
+        // Hamming weights use `nonzeroBitCount` (a branch-free, table-free bit count) rather
+        // than a lookup table indexed by secret PRF output bits.
         var f = [Int](repeating: 0, count: 256)
         var x: Byte
         var y: Byte
@@ -214,7 +219,7 @@ struct Kyber: Sendable {
                     fatalError("SamplePolyCBD inconsistency")
                 }
                 bitNo += 4
-                f[i] = Kyber.subModQ(onebits[Int(x)], onebits[Int(y)])
+                f[i] = Kyber.subModQ(x.nonzeroBitCount, y.nonzeroBitCount)
             }
         } else {
             assert(eta == 3)
@@ -237,7 +242,7 @@ struct Kyber: Sendable {
                     fatalError("SamplePolyCBD inconsistency")
                 }
                 bitNo += 6
-                f[i] = Kyber.subModQ(onebits[Int(x)], onebits[Int(y)])
+                f[i] = Kyber.subModQ(x.nonzeroBitCount, y.nonzeroBitCount)
             }
         }
         return KyberPolynomial(f)
@@ -377,14 +382,14 @@ struct Kyber: Sendable {
     }
  
     
-    // Arithmetic modulo Kyber.Q
+    // Arithmetic modulo Kyber.Q (conditional corrections use sign masks, not branches)
     
     // Addition modulo Kyber.Q
     static func addModQ(_ a: Int, _ b: Int) -> Int {
         assert(0 <= a && a < Kyber.Q)
         assert(0 <= b && b < Kyber.Q)
-        let x = a + b
-        return x < Kyber.Q ? x : x - Kyber.Q
+        let x = a + b - Kyber.Q
+        return x + (ConstantTime.signMask(x) & Kyber.Q)
     }
     
     // Subtraction modulo Kyber.Q
@@ -392,7 +397,7 @@ struct Kyber: Sendable {
         assert(0 <= a && a < Kyber.Q)
         assert(0 <= b && b < Kyber.Q)
         let x = a - b
-        return x < 0 ? x + Kyber.Q : x
+        return x + (ConstantTime.signMask(x) & Kyber.Q)
     }
     
     // Barrett reduction stuff
@@ -401,8 +406,8 @@ struct Kyber: Sendable {
     // Reduce modulo Kyber.Q using Barrett reduction
     static func reduceModQ(_ x: Int) -> Int {
         assert(0 <= x && x < Kyber.Q * Kyber.Q)
-        let t = x - ((x * bq) >> 32) * Kyber.Q
-        return t < Kyber.Q ? t : t - Kyber.Q
+        let t = x - ((x * bq) >> 32) * Kyber.Q - Kyber.Q
+        return t + (ConstantTime.signMask(t) & Kyber.Q)
     }
 
 }

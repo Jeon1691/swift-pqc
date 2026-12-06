@@ -88,7 +88,26 @@ import commit:
      branchless byte-mask selection (`ConstantTime.select`).
    - Replaced `quotientAndRemainder(dividingBy: Q)` integer division in
      `Kyber.Compress` with division-free multiply-shift reduction (verified
-     bit-exact across all `x in 0..<3329` and `d in {1, 4, 10}`).
+     bit-exact across all `x in 0..<3329` and `d in 1..<12`).
+   - Replaced the branch on the low bit of `q * y` in `Kyber.Decompress` with
+     `floor((q * y + 2^(d-1)) / 2^d)`. Decapsulation re-encrypts the decrypted
+     message `m'` through `Decompress(_, 1)`, so the old branch leaked `m'` bits
+     through timing (the "clangover" class). Verified bit-exact for all `y` and `d`.
+   - Made `Kyber.addModQ`, `subModQ` and `reduceModQ` use sign-mask corrections
+     instead of compare-and-select, and replaced the `onebits` lookup table in
+     `SamplePolyCBD` with `nonzeroBitCount`.
+   - Replaced `SwiftDilithium`'s `Decompose` (run-time division by `2 * gamma2`
+     plus branches on `r0` and the `q - 1` wrap-around case) with the
+     multiply-shift `decompose` from the pq-crystals reference implementation
+     for both `gamma2 = (q - 1) / 32` and `(q - 1) / 88`. `HighBits`, `LowBits`
+     and `MakeHint` run on secret-dependent values (`w`, `w - c*s2`) on every
+     signing attempt, so the old code leaked through `sdiv` latency and branches
+     (the KyberSlash class applied to ML-DSA). `Power2Round` (secret `t0`),
+     `modQ`, and `MakeHint` are now branch-free too; the generic `modPM` helper
+     was removed. Verified bit-exact against the FIPS 204 definitions for every
+     `r+ in 0..<q` and all three parameter sets (`ConstantTimeArithmeticTests`).
+     These rewrite rounding helpers, not the lattice equations; outputs are
+     unchanged and NIST ACVP vectors still pass.
 6. **Expanded-key validation & seed derivation:** Exposed internal `KeyGenInternal`
    seed derivation (32-byte `ξ` for ML-DSA-65, 64-byte `d || z` for ML-KEM-768)
    and added public-key reconstruction + `tr`/`t0` consistency validation when
