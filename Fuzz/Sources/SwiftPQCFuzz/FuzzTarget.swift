@@ -1,0 +1,67 @@
+// Copyright the SwiftPQC contributors.
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import SwiftPQC
+
+// Fixed synthetic keys derived from deterministic all-zero/pattern seeds for fast fuzzing
+// of decapsulation and signature verification without regenerating keys on every iteration.
+private let fixedKEMKey: MLKEM768.PrivateKey = {
+    let seed = Data(repeating: 0x42, count: MLKEM768.seedByteCount)
+    do {
+        return try MLKEM768.PrivateKey(seedRepresentation: seed)
+    } catch {
+        preconditionFailure("Failed to derive synthetic ML-KEM-768 fuzz key: \(error)")
+    }
+}()
+
+private let fixedDSAKey: MLDSA65.PrivateKey = {
+    let seed = Data(repeating: 0x24, count: MLDSA65.seedByteCount)
+    do {
+        return try MLDSA65.PrivateKey(seedRepresentation: seed)
+    } catch {
+        preconditionFailure("Failed to derive synthetic ML-DSA-65 fuzz key: \(error)")
+    }
+}()
+
+@_cdecl("LLVMFuzzerTestOneInput")
+public func fuzzOneInput(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
+    guard count > 0 else {
+        return 0
+    }
+    let buffer = UnsafeBufferPointer(start: start, count: count)
+    let selector = buffer[0] & 0x07
+    let payload = Data(buffer.dropFirst())
+
+    switch selector {
+    case 0:
+        if let pub = try? MLKEM768.PublicKey(rawRepresentation: payload) {
+            _ = try? pub.encapsulate()
+        }
+    case 1:
+        _ = try? MLKEM768.PrivateKey(seedRepresentation: payload)
+    case 2:
+        _ = try? MLKEM768.PrivateKey(expandedRepresentation: payload)
+    case 3:
+        _ = try? fixedKEMKey.decapsulate(payload)
+    case 4:
+        _ = try? MLDSA65.PublicKey(rawRepresentation: payload)
+    case 5:
+        _ = try? MLDSA65.PrivateKey(seedRepresentation: payload)
+    case 6:
+        _ = try? MLDSA65.PrivateKey(expandedRepresentation: payload)
+    default:
+        let sigLen = min(payload.count, MLDSA65.signatureByteCount)
+        let sig = Data(payload.prefix(sigLen))
+        let rest = payload.dropFirst(sigLen)
+        if let first = rest.first {
+            let ctxLen = min(Int(first) + 1, rest.count - 1)
+            let ctx = Data(rest.dropFirst().prefix(ctxLen))
+            let msg = Data(rest.dropFirst(1 + ctxLen))
+            _ = fixedDSAKey.publicKey.isValidSignature(sig, for: msg, context: ctx)
+        } else {
+            _ = fixedDSAKey.publicKey.isValidSignature(sig, for: Data())
+        }
+    }
+    return 0
+}
