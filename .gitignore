@@ -9,6 +9,9 @@ coverage/
 .omc/
 Examples/**/.build/
 Examples/**/.swiftpm/
+Fuzz/.build/
+Fuzz/.swiftpm/
+Fuzz/corpus/
 
 # Python artifacts
 __pycache__/

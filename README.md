@@ -115,7 +115,7 @@ Declared manifest floor: `swift-tools-version: 5.9`, `.iOS(.v16)`, `.macOS(.v13)
 | **macOS 27.2.1 (arm64, Xcode 27.2, Swift 6.4.2)** | Verified | Full NIST ACVP `v1.1.0.44` (195 cases), Apple CryptoKit bidirectional, OpenSSL 3.5.9 bidirectional, Swift 6 strict concurrency |
 | **iOS Simulator (iPhone 18 Pro, iOS 27.3, Xcode 27.2)** | Verified | `xcodebuild test` (16/16 passed: ACVP, boundary, CryptoKit interop, concurrency) |
 | **iOS 18 / iOS 16 / macOS 13** | Manifest floor candidate (unverified on older runtimes locally) | Requires matching Xcode/CI runner or physical device verification before claiming verified status |
-| **Linux (x86_64 / arm64)** | Pending CI verification | Core uses `Foundation` + `SystemRandomNumberGenerator`; CryptoKit tests are `#if canImport(CryptoKit)` guarded |
+| **Linux (x86_64, `swift:6.0-noble` CI container)** | Verified (CI) | Full NIST ACVP `v1.1.0.44` (195 cases), boundary/concurrency tests, and consumer SPM smoke test; CryptoKit tests are `#if canImport(CryptoKit)` guarded |
 | **watchOS, tvOS, visionOS, Mac Catalyst, 32-bit** | Unsupported / unverified in v0.1 | Core assumes 64-bit `Int` |
 
 ## Baseline Performance (Apple Silicon, macOS 27.2.1)
