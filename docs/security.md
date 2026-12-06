@@ -104,7 +104,7 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   (An earlier empty "barrier" function was removed entirely by whole-module
   optimization; it was absent from optimized binaries.)
   `scripts/check-wipe-barrier.py` checks `-O` and `-Osize` IR on macOS and Linux CI,
-  including that the `SecretBox`, `SHA3` and `XOFimpl` deinits still reach
+  including that the `SecretBox`, `SHA3`, `XOFimpl` and `MessageDigest` deinits still make all their wipe calls and reach
   `secureZero`. This is verified for those toolchains only: `@_optimize(none)` is an
   underscored compiler attribute, so it relies on current Swift compiler behaviour
   rather than a language guarantee, and other compilers or link-time optimization
