@@ -44,7 +44,7 @@ jobs:
           print(f"Verified SHA-256 digests for {len(manifest['extractedFiles'])} ACVP vector files.")
           EOF
       - name: Build SwiftPQC in Swift 6 language mode
-        run: swift build --only-use-versions-from-resolved-file --target SwiftPQC -Xswiftc -swift-version -Xswiftc 6
+        run: swift build --only-use-versions-from-resolved-file --target SwiftPQC -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -warnings-as-errors
       - name: Run full Release verification suite
         run: swift test -c release
 
