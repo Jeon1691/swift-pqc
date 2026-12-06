@@ -56,12 +56,12 @@ def merge_groups(prompt_doc: dict, expected_doc: dict, keep_group) -> list:
     return out_groups
 
 
-def resolve_safe_output_dir(raw_out_dir: Path, repo_root: Path) -> Path:
-    repo_root_real = os.path.realpath(repo_root)
-    out_real = os.path.realpath(raw_out_dir)
-    if out_real != repo_root_real and not out_real.startswith(repo_root_real + os.sep):
-        raise ValueError(f"Output directory must stay within repository root ({repo_root_real}): {out_real}")
-    return Path(out_real)
+def resolve_safe_dir(raw_dir: Path, base_dir: Path, label: str) -> Path:
+    base_real = os.path.realpath(base_dir)
+    target_real = os.path.realpath(raw_dir)
+    if target_real != base_real and not target_real.startswith(base_real + os.sep):
+        raise ValueError(f"{label} must stay within {base_real}: {target_real}")
+    return Path(target_real)
 
 
 def verify_source_digests(source_dir: Path) -> str | None:
@@ -78,7 +78,7 @@ def verify_source_digests(source_dir: Path) -> str | None:
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source_dir", type=Path, help="Directory containing ACVP-Server json-files/* subdirectories")
+    parser.add_argument("source_dir", type=Path, help="Directory under cwd containing ACVP-Server json-files/* subdirectories")
     parser.add_argument(
         "--out-dir",
         type=Path,
@@ -86,7 +86,13 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    source_dir = Path(os.path.realpath(args.source_dir))
+    try:
+        source_dir = resolve_safe_dir(args.source_dir, Path.cwd(), "Source directory")
+        out_dir = resolve_safe_dir(args.out_dir, repo_root, "Output directory")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
     if not source_dir.is_dir():
         print(f"Source directory does not exist: {source_dir}", file=sys.stderr)
         return 1
@@ -94,12 +100,6 @@ def main() -> int:
     digest_error = verify_source_digests(source_dir)
     if digest_error is not None:
         print(digest_error, file=sys.stderr)
-        return 1
-
-    try:
-        out_dir = resolve_safe_output_dir(args.out_dir, repo_root)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
         return 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
