@@ -59,13 +59,20 @@ jobs:
         with:
           persist-credentials: false
       - name: Build SwiftPQCFuzz with libFuzzer
-        working-directory: Fuzz
         run: |
-          swift build -c release \
-            -Xswiftc -sanitize=fuzzer \
-            -Xswiftc -parse-as-library
+          mkdir -p Fuzz/.build
+          find Sources/SwiftPQC -name '*.swift' -print0 | sort -z | xargs -0 \
+            swiftc -O -whole-module-optimization -parse-as-library \
+            -sanitize=fuzzer \
+            -module-name SwiftPQC \
+            -emit-module -emit-module-path Fuzz/.build/SwiftPQC.swiftmodule \
+            -emit-object -o Fuzz/.build/SwiftPQC.o
+          swiftc -O -parse-as-library -sanitize=fuzzer \
+            -I Fuzz/.build \
+            Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift \
+            Fuzz/.build/SwiftPQC.o \
+            -o Fuzz/.build/SwiftPQCFuzz
       - name: Run libFuzzer against synthetic seed corpus
-        working-directory: Fuzz
         run: |
-          mkdir -p corpus
-          .build/release/SwiftPQCFuzz -max_total_time=30 -max_len=8192 corpus seeds
+          mkdir -p Fuzz/corpus
+          Fuzz/.build/SwiftPQCFuzz -max_total_time=30 -max_len=8192 Fuzz/corpus Fuzz/seeds

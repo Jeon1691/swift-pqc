@@ -8,12 +8,20 @@ import SwiftPQC
 // of decapsulation and signature verification without regenerating keys on every iteration.
 private let fixedKEMKey: MLKEM768.PrivateKey = {
     let seed = Data(repeating: 0x42, count: MLKEM768.seedByteCount)
-    return try! MLKEM768.PrivateKey(seedRepresentation: seed)
+    do {
+        return try MLKEM768.PrivateKey(seedRepresentation: seed)
+    } catch {
+        preconditionFailure("Failed to derive synthetic ML-KEM-768 fuzz key: \(error)")
+    }
 }()
 
 private let fixedDSAKey: MLDSA65.PrivateKey = {
     let seed = Data(repeating: 0x24, count: MLDSA65.seedByteCount)
-    return try! MLDSA65.PrivateKey(seedRepresentation: seed)
+    do {
+        return try MLDSA65.PrivateKey(seedRepresentation: seed)
+    } catch {
+        preconditionFailure("Failed to derive synthetic ML-DSA-65 fuzz key: \(error)")
+    }
 }()
 
 @_cdecl("LLVMFuzzerTestOneInput")
