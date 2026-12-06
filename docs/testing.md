@@ -72,4 +72,20 @@ xcodebuild test \
 - **OpenSSL 3.5+ (`OpenSSLInteropTests.swift`):** Automatically detects OpenSSL
   3.5+ (or honors `SWIFTPQC_OPENSSL_BIN`) and skips if unavailable. Verifies
   bidirectional ML-KEM-768 and ML-DSA-65 (with `context-string`) interoperability
-  via standard SPKI DER public keys.
+  via standard SPKI DER public keys. Set `SWIFTPQC_REQUIRE_INTEROP=1` to turn a
+  missing OpenSSL 3.5+ into a test failure instead of a skip.
+
+### CI interoperability coverage (what CI does and does not verify)
+
+- `ci.yml` `macos` job (`macos-latest`) installs Homebrew `openssl@3`, points
+  `SWIFTPQC_OPENSSL_BIN` at it, and sets `SWIFTPQC_REQUIRE_INTEROP=1`, so the
+  OpenSSL interop tests must run there. The `macos-latest` image may predate
+  macOS 26, so CryptoKit interop tests may still skip on that job.
+- `ci.yml` `macos-26-interop` job runs on the `macos-26` runner image and sets
+  both `SWIFTPQC_REQUIRE_INTEROP=1` and `SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP=1`
+  (CryptoKit ML-KEM/ML-DSA needs a macOS 26 runtime), so CryptoKit and OpenSSL
+  interop failures to run are reported as failures there.
+- Linux CI containers ship OpenSSL 3.0, so the OpenSSL interop tests skip on
+  Linux. Interop is therefore not verified on Linux in CI (gap).
+- iOS Simulator CI does not set the require flags; CryptoKit interop there
+  depends on the runner's simulator runtime and may skip.

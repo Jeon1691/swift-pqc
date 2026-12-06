@@ -35,6 +35,35 @@ and packages deterministic `libSwiftPQC.a` (`ar rcsD` on Linux,
 This check runs automatically on Linux (`swift:6.0-noble`) in
 `.github/workflows/security.yml` on every pull request and push to `main`.
 
+## Container Image Pinning
+
+Linux CI containers are pinned by multi-arch index digest, with the tag kept as a
+trailing comment (for example `swift:6.0-noble@sha256:... # swift:6.0-noble`).
+Dependabot's `docker` ecosystem does not scan `container:`/`image:` entries in
+workflow files, so digests are bumped manually:
+
+```sh
+docker buildx imagetools inspect swift:6.0-noble --format '{{.Manifest.Digest}}'
+```
+
+Replace the digest in every workflow that references the image (`ci.yml`,
+`security.yml`, `sonar.yml`, `release.yml`), then re-run CI. The Swift 5.10
+entry in `ci.yml` exercises the `swift-tools-version: 5.9` manifest floor.
+
+## Release Gates
+
+On a `v*.*.*` tag, `.github/workflows/release.yml` publishes only after:
+
+- the tagged commit is an ancestor of `origin/main`
+  (`git merge-base --is-ancestor`);
+- the tag signature verifies: SSH-signed tags against
+  [docs/keys/allowed_signers](keys/allowed_signers), GPG-signed tags against
+  the maintainer public key in
+  [docs/keys/maintainer-gpg-public.asc](keys/maintainer-gpg-public.asc) with a
+  `VALIDSIG` fingerprint match for `46A7B0EDD294B3436694CD2620D32BE43A1E3D77`;
+- macOS (`-warnings-as-errors`, full Debug and Release `swift test`, consumer
+  smoke test) and Linux Swift 6.0 container (full Release `swift test`) pass.
+
 ## Source Tag, Commit, and Release Attestation Signatures
 
 Release tags (`v*.*.*`) and commits merged into `main` are cryptographically

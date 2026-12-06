@@ -26,6 +26,14 @@ versions (`0.x.y`) are reserved for bug fixes and security patches.
   `Decompress`, `Power2Round`, `Decompose`, `modQ`/`modPMQ` ranges, `addModQ`,
   `subModQ` and `reduceModQ`; seeded random sampling for `MakeHint`).
 
+### Changed
+- CI: OpenSSL 3.5+ is installed on macOS and interop tests fail (instead of skipping) when `SWIFTPQC_REQUIRE_INTEROP=1`; a `macos-26` job requires CryptoKit interop via `SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP=1`.
+- Release workflow now gates on tag ancestry of `main`, tag signature verification, warnings-as-errors macOS build, full tests, and a Linux container test run.
+- Linux CI containers are pinned by `@sha256:` digest; added a Swift 5.10 job for the `swift-tools-version: 5.9` floor.
+- Swift 6 strict-concurrency job now builds the test targets as well.
+- Fuzzing builds with AddressSanitizer, adds a weekly 600-second run and crash artifact upload, and covers decapsulation and signing with keys parsed from input; removed the unused `Fuzz/Package.swift`.
+- Fixed scorecard workflow condition and action version comment; README no longer hard-codes test counts.
+
 ## [0.1.0-alpha.1] — 2026-12-06
 
 ### Added

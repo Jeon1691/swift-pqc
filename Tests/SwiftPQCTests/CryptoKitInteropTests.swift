@@ -10,9 +10,20 @@ import CryptoKit
 
 final class CryptoKitInteropTests: XCTestCase {
 
+    /// CI sets `SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP=1` on a macOS 26 runner so an unavailable
+    /// CryptoKit PQC runtime fails instead of silently skipping.
+    private func skipUnlessInteropRequired(_ reason: String) throws {
+        if ProcessInfo.processInfo.environment["SWIFTPQC_REQUIRE_CRYPTOKIT_INTEROP"] == "1" {
+            XCTFail(reason)
+        } else {
+            throw XCTSkip(reason)
+        }
+    }
+
     func testMLKEM768BidirectionalInteropWithAppleCryptoKit() throws {
         guard #available(macOS 26.0, iOS 26.0, *) else {
-            throw XCTSkip("Apple CryptoKit MLKEM768 requires macOS 26 / iOS 26 or newer")
+            try skipUnlessInteropRequired("Apple CryptoKit MLKEM768 requires macOS 26 / iOS 26 or newer")
+            return
         }
 
         // 1. Seed parity: CryptoKit -> SwiftPQC
@@ -45,7 +56,8 @@ final class CryptoKitInteropTests: XCTestCase {
 
     func testMLDSA65BidirectionalInteropWithAppleCryptoKit() throws {
         guard #available(macOS 26.0, iOS 26.0, *) else {
-            throw XCTSkip("Apple CryptoKit MLDSA65 requires macOS 26 / iOS 26 or newer")
+            try skipUnlessInteropRequired("Apple CryptoKit MLDSA65 requires macOS 26 / iOS 26 or newer")
+            return
         }
 
         // 1. Seed parity: CryptoKit -> SwiftPQC

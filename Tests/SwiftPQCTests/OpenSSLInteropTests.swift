@@ -12,6 +12,15 @@ final class OpenSSLInteropTests: XCTestCase {
     private static let mlKem768SPKIPrefix = TestHelpers.hexToData("308204b2300b0609608648016503040402038204a100")
     private static let mlDsa65SPKIPrefix = TestHelpers.hexToData("308207b2300b0609608648016503040312038207a100")
 
+    /// CI sets `SWIFTPQC_REQUIRE_INTEROP=1` so a missing OpenSSL 3.5+ fails instead of silently skipping.
+    private func skipUnlessInteropRequired(_ reason: String) throws {
+        if ProcessInfo.processInfo.environment["SWIFTPQC_REQUIRE_INTEROP"] == "1" {
+            XCTFail(reason)
+        } else {
+            throw XCTSkip(reason)
+        }
+    }
+
     private func openSSLCandidatePaths() -> [String] {
         let env = ProcessInfo.processInfo.environment
         var candidates: [String] = []
@@ -78,7 +87,8 @@ final class OpenSSLInteropTests: XCTestCase {
 
     func testMLKEM768BidirectionalInteropWithOpenSSL() throws {
         guard let openssl = findOpenSSL35OrNewer() else {
-            throw XCTSkip("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
+            try skipUnlessInteropRequired("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
+            return
         }
 
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -135,7 +145,8 @@ final class OpenSSLInteropTests: XCTestCase {
 
     func testMLDSA65BidirectionalInteropWithOpenSSL() throws {
         guard let openssl = findOpenSSL35OrNewer() else {
-            throw XCTSkip("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
+            try skipUnlessInteropRequired("OpenSSL 3.5+ not installed; skipping OpenSSL interop test")
+            return
         }
 
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(
