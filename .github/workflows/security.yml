@@ -43,8 +43,12 @@ jobs:
                   sys.exit(1)
           print(f"Verified SHA-256 digests for {len(manifest['extractedFiles'])} ACVP vector files.")
           EOF
-      - name: Build SwiftPQC in Swift 6 language mode
-        run: swift build --only-use-versions-from-resolved-file --target SwiftPQC -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -warnings-as-errors
+      - name: Build SwiftPQC and tests in Swift 6 language mode with complete strict concurrency
+        run: >-
+          swift build --only-use-versions-from-resolved-file --build-tests
+          -Xswiftc -swift-version -Xswiftc 6
+          -Xswiftc -strict-concurrency=complete
+          -Xswiftc -warnings-as-errors
       - name: Run full Release verification suite
         run: swift test -c release
 
@@ -52,8 +56,13 @@ jobs:
     name: libFuzzer untrusted-input fuzzing (Linux)
     runs-on: ubuntu-latest
     container:
-      image: swift:6.0-noble
-    timeout-minutes: 15
+      image: swift:6.0-noble@sha256:646507d024af87c2539365aefdcf55ec045ea8b3dc53d05d468fe1908fe7f7c3 # swift:6.0-noble
+    timeout-minutes: 25
+    env:
+      # Short smoke run on PRs/pushes; longer run on the weekly schedule (seconds).
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '600' || '30' }}
+      # Largest input libFuzzer generates; covers the 4,045-byte ML-DSA sign seed with headroom.
+      FUZZ_MAX_LEN: "8192"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,25 +72,38 @@ jobs:
           mkdir -p Fuzz/.build
           find Sources/SwiftPQC -name '*.swift' -print0 | sort -z | xargs -0 \
             swiftc -O -whole-module-optimization -parse-as-library \
-            -sanitize=fuzzer \
+            -sanitize=fuzzer,address \
             -module-name SwiftPQC \
             -emit-module -emit-module-path Fuzz/.build/SwiftPQC.swiftmodule \
             -emit-object -o Fuzz/.build/SwiftPQC.o
-          swiftc -O -parse-as-library -sanitize=fuzzer \
+          swiftc -O -parse-as-library -sanitize=fuzzer,address \
             -I Fuzz/.build \
             Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift \
             Fuzz/.build/SwiftPQC.o \
             -o Fuzz/.build/SwiftPQCFuzz
       - name: Run libFuzzer against synthetic seed corpus
         run: |
-          mkdir -p Fuzz/corpus
-          Fuzz/.build/SwiftPQCFuzz -max_total_time=30 -max_len=8192 Fuzz/corpus Fuzz/seeds
+          mkdir -p Fuzz/corpus Fuzz/artifacts
+          Fuzz/.build/SwiftPQCFuzz -max_total_time="$FUZZ_SECONDS" -max_len="$FUZZ_MAX_LEN" \
+            -artifact_prefix=Fuzz/artifacts/ Fuzz/corpus Fuzz/seeds
+      - name: Upload fuzzer crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: |
+            Fuzz/artifacts/crash-*
+            Fuzz/artifacts/leak-*
+            Fuzz/artifacts/timeout-*
+            Fuzz/artifacts/oom-*
+          if-no-files-found: ignore
+          retention-days: 30
 
   repeatable-and-hardening:
     name: Repeatable Build & ELF Hardening (Linux)
     runs-on: ubuntu-latest
     container:
-      image: swift:6.0-noble
+      image: swift:6.0-noble@sha256:646507d024af87c2539365aefdcf55ec045ea8b3dc53d05d468fe1908fe7f7c3 # swift:6.0-noble
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
