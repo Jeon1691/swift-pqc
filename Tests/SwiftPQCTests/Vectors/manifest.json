@@ -1,0 +1,49 @@
+{
+  "repository": "https://github.com/usnistgov/ACVP-Server",
+  "tag": "v1.1.0.44",
+  "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+  "sourceSha256": {
+    "ML-KEM-keyGen-FIPS203/prompt.json": "41fba17a98bd1f1964b0aadc5ea0c719a25c2a147a953a8671e55a5008363fec",
+    "ML-KEM-keyGen-FIPS203/expectedResults.json": "f88e02c023e01202529f4701fcfd81426ba6a074c0d2a64df044fbadf01e170f",
+    "ML-KEM-encapDecap-FIPS203/prompt.json": "ace9bd00814c71c9b1043438533c28c81f57b880d795ff1ab0d0b5a5edc2f29d",
+    "ML-KEM-encapDecap-FIPS203/expectedResults.json": "47709884b4d8b462f5fa7de8b5f88a06b9a774e223c55f32c004351c65fcf122",
+    "ML-DSA-keyGen-FIPS204/prompt.json": "e452891e6849605ece0dedaf0d4cd216cda283abd950d7503921e7b46a3f7953",
+    "ML-DSA-keyGen-FIPS204/expectedResults.json": "2de20e48f07d0e3895b84197917f564504670f17c368a36eae1eed4bc20dbf85",
+    "ML-DSA-sigGen-FIPS204/prompt.json": "ac916a58f4db15d30684686deaec4426b8d713932f0389ff2728e93abd7f62d6",
+    "ML-DSA-sigGen-FIPS204/expectedResults.json": "17bf0355c6e30c58bf2947d01c1018c0290cb675faf1801a480ab2887e435261",
+    "ML-DSA-sigVer-FIPS204/prompt.json": "c079f98addbde09bb8a577fa37683fa592a32e82ea116f1de21c91eda8c8c9bb",
+    "ML-DSA-sigVer-FIPS204/expectedResults.json": "09404115e6ae01df4d7da39d26923f5e7d0f4f4aa8337968e06151ec322e4013"
+  },
+  "extractedFiles": {
+    "ml-kem-768-keygen.json": {
+      "testGroupCount": 1,
+      "testCaseCount": 25,
+      "sha256": "9dd73c68f9e2e44f9dd5b7166a5d585a0fa843eb2ad137b84f01118c004a1dc0",
+      "bytes": 186018
+    },
+    "ml-kem-768-encapdecap.json": {
+      "testGroupCount": 4,
+      "testCaseCount": 55,
+      "sha256": "1455b7ae0831b64b8d334eae4c6985c3c765db58cc1463d72743856fb8f156ea",
+      "bytes": 265853
+    },
+    "ml-dsa-65-keygen.json": {
+      "testGroupCount": 1,
+      "testCaseCount": 25,
+      "sha256": "23621939c7fd5176a666feb65f6b522134f714c40420a60446f265bdf237faba",
+      "bytes": 304017
+    },
+    "ml-dsa-65-siggen.json": {
+      "testGroupCount": 4,
+      "testCaseCount": 60,
+      "sha256": "89ee03552f28fe3a4ced17ca6fecd2f439ff81c3593f066085c27c6c7915377e",
+      "bytes": 1354339
+    },
+    "ml-dsa-65-sigver.json": {
+      "testGroupCount": 2,
+      "testCaseCount": 30,
+      "sha256": "275a1f8ef815e32045c193aa689242342bd95468b0f64e771e03446371244a7f",
+      "bytes": 602026
+    }
+  }
+}
