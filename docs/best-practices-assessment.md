@@ -7,12 +7,15 @@ commit).
 
 ## Registration State and Prepared Project Data
 
-Public exact-repository lookup on `https://www.bestpractices.dev/projects.json?pq=swift-pqc`
-returned `[]` prior to maintainer registration. After signing in to
-[bestpractices.dev](https://www.bestpractices.dev/en/projects/new) with the
-repository owner's GitHub account (`Jeon1691`), use the verified values below.
-Do not display an OpenSSF Best Practices badge in `README.md` until the public
-project entry reports **Passing**.
+[Project 17551](https://www.bestpractices.dev/en/projects/17551) was registered
+for `https://github.com/Jeon1691/swift-pqc` on **2026-12-06**. Proposed answers
+for all objective Passing criteria are mirrored in root
+[`.bestpractices.json`](../.bestpractices.json) so `bestpractices.dev` can
+auto-populate the Passing form for maintainer review (leaving personal
+attestations `know_secure_design` and `know_common_errors` as `?` for direct
+maintainer selection). Do not display an OpenSSF Best Practices badge in
+`README.md` until [project 17551](https://www.bestpractices.dev/en/projects/17551)
+reports **Passing**.
 
 | Form Field | Prepared Value / Evidence |
 | --- | --- |
