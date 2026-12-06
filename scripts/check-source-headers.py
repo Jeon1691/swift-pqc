@@ -29,6 +29,25 @@ def first_party_sources(root: Path):
             yield path
 
 
+def check_or_fix_file(path: Path, root: Path, fix: bool) -> str | None:
+    content = path.read_text(encoding="utf-8")
+    beginning = "\n".join(content.splitlines()[:12])
+    if "Copyright" in beginning and "SPDX-License-Identifier:" in beginning:
+        return None
+    rel = str(path.relative_to(root))
+    if not fix:
+        return rel
+    if "Copyright" in beginning or "SPDX-License-Identifier:" in beginning:
+        return f"{rel} (review existing notice)"
+    prefix = "//" if path.suffix in SLASH_COMMENTS else "#"
+    notice = f"{prefix} Copyright the SwiftPQC contributors.\n{prefix} SPDX-License-Identifier: MIT\n"
+    lines = content.splitlines(keepends=True)
+    insertion = 1 if lines and lines[0].startswith(("#!", "// swift-tools-version:")) else 0
+    lines.insert(insertion, notice)
+    path.write_text("".join(lines), encoding="utf-8")
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fix", action="store_true")
@@ -40,22 +59,9 @@ def main() -> int:
 
     for path in first_party_sources(root):
         count += 1
-        content = path.read_text(encoding="utf-8")
-        beginning = "\n".join(content.splitlines()[:12])
-        if "Copyright" in beginning and "SPDX-License-Identifier:" in beginning:
-            continue
-        if not args.fix:
-            missing.append(str(path.relative_to(root)))
-            continue
-        if "Copyright" in beginning or "SPDX-License-Identifier:" in beginning:
-            missing.append(str(path.relative_to(root)) + " (review existing notice)")
-            continue
-        prefix = "//" if path.suffix in SLASH_COMMENTS else "#"
-        notice = f"{prefix} Copyright the SwiftPQC contributors.\n{prefix} SPDX-License-Identifier: MIT\n"
-        lines = content.splitlines(keepends=True)
-        insertion = 1 if lines and (lines[0].startswith("#!") or lines[0].startswith("// swift-tools-version:")) else 0
-        lines.insert(insertion, notice)
-        path.write_text("".join(lines), encoding="utf-8")
+        issue = check_or_fix_file(path, root, args.fix)
+        if issue is not None:
+            missing.append(issue)
 
     for name in missing:
         print(f"Missing/review source notice: {name}", file=sys.stderr)

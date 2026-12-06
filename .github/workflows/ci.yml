@@ -42,7 +42,7 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Build with strict concurrency
-        run: swift build -Xswiftc -strict-concurrency=complete
+        run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete
       - name: Run tests (Release)
         run: swift test -c release
       - name: Run tests (Debug)
@@ -92,7 +92,7 @@ jobs:
       - name: Toolchain info
         run: swift --version
       - name: Build with strict concurrency
-        run: swift build -Xswiftc -strict-concurrency=complete
+        run: swift build --only-use-versions-from-resolved-file -Xswiftc -strict-concurrency=complete
       - name: Run tests (Release)
         run: swift test -c release
       - name: Consumer SwiftPM smoke test

@@ -12,23 +12,50 @@ final class OpenSSLInteropTests: XCTestCase {
     private static let mlKem768SPKIPrefix = TestHelpers.hexToData("308204b2300b0609608648016503040402038204a100")
     private static let mlDsa65SPKIPrefix = TestHelpers.hexToData("308207b2300b0609608648016503040312038207a100")
 
-    private func findOpenSSL35OrNewer() -> String? {
-        let candidates = [
-            ProcessInfo.processInfo.environment["SWIFTPQC_OPENSSL_BIN"],
-            "/opt/homebrew/bin/openssl",
-            "/usr/local/bin/openssl",
-            "/usr/bin/openssl",
-        ].compactMap { $0 }
+    private func openSSLCandidatePaths() -> [String] {
+        let env = ProcessInfo.processInfo.environment
+        var candidates: [String] = []
+        if let explicit = env["SWIFTPQC_OPENSSL_BIN"], !explicit.isEmpty {
+            candidates.append(explicit)
+        }
+        if let brewPrefix = env["HOMEBREW_PREFIX"], !brewPrefix.isEmpty {
+            candidates.append(
+                URL(fileURLWithPath: brewPrefix)
+                    .appendingPathComponent("bin")
+                    .appendingPathComponent("openssl")
+                    .path
+            )
+        }
+        let pathDirs = (env["PATH"] ?? "").split(separator: ":")
+        for dir in pathDirs where !dir.isEmpty {
+            candidates.append(
+                URL(fileURLWithPath: String(dir))
+                    .appendingPathComponent("openssl")
+                    .path
+            )
+        }
+        return candidates
+    }
 
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            guard let (status, output) = try? runProcess(path, args: ["version"]), status == 0 else {
-                continue
-            }
-            // Match "OpenSSL X.Y.Z ..." where (X, Y) >= (3, 5)
-            let parts = output.split(separator: " ")
-            guard parts.count >= 2 else { continue }
-            let ver = parts[1].split(separator: ".").compactMap { Int($0.prefix(while: \.isNumber)) }
-            if ver.count >= 2 && (ver[0] > 3 || (ver[0] == 3 && ver[1] >= 5)) {
+    private func isOpenSSL35OrNewer(at path: String) -> Bool {
+        guard FileManager.default.isExecutableFile(atPath: path),
+              let (status, output) = try? runProcess(path, args: ["version"]),
+              status == 0
+        else {
+            return false
+        }
+        // Match "OpenSSL X.Y.Z ..." where (X, Y) >= (3, 5)
+        let parts = output.split(separator: " ")
+        guard parts.count >= 2 else { return false }
+        let ver = parts[1].split(separator: ".").compactMap { Int($0.prefix(while: \.isNumber)) }
+        guard ver.count >= 2 else { return false }
+        return ver[0] > 3 || (ver[0] == 3 && ver[1] >= 5)
+    }
+
+    private func findOpenSSL35OrNewer() -> String? {
+        var seen = Set<String>()
+        for path in openSSLCandidatePaths() where seen.insert(path).inserted {
+            if isOpenSSL35OrNewer(at: path) {
                 return path
             }
         }

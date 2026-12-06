@@ -31,14 +31,41 @@ FORBIDDEN_MANIFEST_PATTERNS = [
     (r"\.cxxSettings\s*\(", "C++ target settings are forbidden in Package.swift"),
 ]
 
-IMPORT_RE = re.compile(r"^\s*(?:@[\w()]+\s+)*(?:internal\s+|private\s+|public\s+|package\s+)?import\s+(?:typealias\s+|struct\s+|class\s+|enum\s+|protocol\s+|let\s+|var\s+|func\s+)?([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
+NATIVE_SUFFIXES = {
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp",
+    ".m", ".mm", ".rs", ".s", ".S", ".a", ".xcframework",
+}
+
+ACCESS_MODIFIERS = {"internal", "private", "public", "package", "fileprivate"}
+IMPORT_KINDS = {"typealias", "struct", "class", "enum", "protocol", "let", "var", "func"}
+ATTRIBUTE_PREFIX_RE = re.compile(r"^@\w+(?:\([^)]*\))?\s+")
+IDENT_RE = re.compile(r"^([A-Za-z_]\w*)")
 
 
-def main() -> int:
-    root = Path(__file__).resolve().parent.parent
-    errors = []
+def extract_imported_module(line: str) -> str | None:
+    stripped = line.lstrip()
+    while True:
+        match = ATTRIBUTE_PREFIX_RE.match(stripped)
+        if not match:
+            break
+        stripped = stripped[match.end():]
 
-    # 1. Verify zero SwiftPM package dependencies via `swift package show-dependencies --format json`
+    tokens = stripped.split()
+    if not tokens:
+        return None
+    idx = 1 if tokens[0] in ACCESS_MODIFIERS else 0
+    if idx >= len(tokens) or tokens[idx] != "import":
+        return None
+    idx += 1
+    if idx < len(tokens) and tokens[idx] in IMPORT_KINDS:
+        idx += 1
+    if idx >= len(tokens):
+        return None
+    ident = IDENT_RE.match(tokens[idx])
+    return ident.group(1) if ident else None
+
+
+def check_swiftpm_dependencies(root: Path) -> list[str]:
     proc = subprocess.run(
         ["swift", "package", "show-dependencies", "--format", "json"],
         cwd=root,
@@ -46,34 +73,47 @@ def main() -> int:
         text=True,
         check=True,
     )
-    dep_graph = json.loads(proc.stdout)
-    deps = dep_graph.get("dependencies", [])
+    deps = json.loads(proc.stdout).get("dependencies", [])
     if deps:
-        errors.append(f"Expected 0 SwiftPM dependencies, found {len(deps)}: {[d.get('identity') for d in deps]}")
+        return [f"Expected 0 SwiftPM dependencies, found {len(deps)}: {[d.get('identity') for d in deps]}"]
+    return []
 
-    # 2. Verify Package.swift declares no binary/C/systemLibrary targets
+
+def check_manifest_patterns(root: Path) -> list[str]:
     manifest = (root / "Package.swift").read_text(encoding="utf-8")
-    for pattern, msg in FORBIDDEN_MANIFEST_PATTERNS:
-        if re.search(pattern, manifest):
-            errors.append(msg)
+    return [msg for pattern, msg in FORBIDDEN_MANIFEST_PATTERNS if re.search(pattern, manifest)]
 
-    # 3. Scan Sources/SwiftPQC for forbidden imports or C/C++/Rust/ObjC files
+
+def check_swift_file_imports(path: Path, root: Path) -> list[str]:
+    errors = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        mod = extract_imported_module(line)
+        if mod in FORBIDDEN_IMPORTS:
+            errors.append(f"Forbidden import `{mod}` in {path.relative_to(root)}")
+    return errors
+
+
+def check_core_sources(root: Path) -> tuple[int, list[str]]:
     sources_dir = root / "Sources" / "SwiftPQC"
     swift_count = 0
+    errors = []
     for path in sorted(sources_dir.rglob("*")):
         if not path.is_file():
             continue
-        if path.suffix in {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".m", ".mm", ".rs", ".s", ".S", ".a", ".xcframework"}:
+        if path.suffix in NATIVE_SUFFIXES:
             errors.append(f"Non-Swift native source/binary found in core: {path.relative_to(root)}")
-            continue
-        if path.suffix != ".swift":
-            continue
-        swift_count += 1
-        text = path.read_text(encoding="utf-8")
-        for match in IMPORT_RE.finditer(text):
-            mod = match.group(1)
-            if mod in FORBIDDEN_IMPORTS:
-                errors.append(f"Forbidden import `{mod}` in {path.relative_to(root)}")
+        elif path.suffix == ".swift":
+            swift_count += 1
+            errors.extend(check_swift_file_imports(path, root))
+    return swift_count, errors
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parent.parent
+    errors = check_swiftpm_dependencies(root)
+    errors.extend(check_manifest_patterns(root))
+    swift_count, source_errors = check_core_sources(root)
+    errors.extend(source_errors)
 
     if errors:
         for err in errors:
