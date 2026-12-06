@@ -6,6 +6,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -55,27 +56,53 @@ def merge_groups(prompt_doc: dict, expected_doc: dict, keep_group) -> list:
     return out_groups
 
 
+def resolve_safe_dir(raw_dir: Path, base_dir: Path, label: str) -> Path:
+    base_real = os.path.realpath(base_dir)
+    target_real = os.path.realpath(raw_dir)
+    if target_real != base_real and not target_real.startswith(base_real + os.sep):
+        raise ValueError(f"{label} must stay within {base_real}: {target_real}")
+    return Path(target_real)
+
+
+def verify_source_digests(source_dir: Path) -> str | None:
+    for rel, expected_hash in EXPECTED_SOURCE_SHA256.items():
+        path = source_dir / rel
+        if not path.is_file():
+            return f"Missing required ACVP file: {path}"
+        actual = sha256_file(path)
+        if actual != expected_hash:
+            return f"SHA-256 mismatch for {rel}: expected {expected_hash}, got {actual}"
+    return None
+
+
 def main() -> int:
+    repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source_dir", type=Path, help="Directory containing ACVP-Server json-files/* subdirectories")
+    parser.add_argument("source_dir", type=Path, help="Directory under cwd containing ACVP-Server json-files/* subdirectories")
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "Tests" / "SwiftPQCTests" / "Vectors",
+        default=repo_root / "Tests" / "SwiftPQCTests" / "Vectors",
     )
     args = parser.parse_args()
 
-    for rel, expected_hash in EXPECTED_SOURCE_SHA256.items():
-        path = args.source_dir / rel
-        if not path.is_file():
-            print(f"Missing required ACVP file: {path}", file=sys.stderr)
-            return 1
-        actual = sha256_file(path)
-        if actual != expected_hash:
-            print(f"SHA-256 mismatch for {rel}: expected {expected_hash}, got {actual}", file=sys.stderr)
-            return 1
+    try:
+        source_dir = resolve_safe_dir(args.source_dir, Path.cwd(), "Source directory")
+        out_dir = resolve_safe_dir(args.out_dir, repo_root, "Output directory")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
-    args.out_dir.mkdir(parents=True, exist_ok=True)
+    if not source_dir.is_dir():
+        print(f"Source directory does not exist: {source_dir}", file=sys.stderr)
+        return 1
+
+    digest_error = verify_source_digests(source_dir)
+    if digest_error is not None:
+        print(digest_error, file=sys.stderr)
+        return 1
+
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     specs = [
         (
@@ -115,8 +142,8 @@ def main() -> int:
 
     manifest_outputs = {}
     for out_name, src_dir, predicate in specs:
-        prompt_doc = json.loads((args.source_dir / src_dir / "prompt.json").read_text(encoding="utf-8"))
-        expected_doc = json.loads((args.source_dir / src_dir / "expectedResults.json").read_text(encoding="utf-8"))
+        prompt_doc = json.loads((source_dir / src_dir / "prompt.json").read_text(encoding="utf-8"))
+        expected_doc = json.loads((source_dir / src_dir / "expectedResults.json").read_text(encoding="utf-8"))
         groups = merge_groups(prompt_doc, expected_doc, predicate)
         payload = {
             "source": {
@@ -132,7 +159,7 @@ def main() -> int:
             "revision": prompt_doc.get("revision"),
             "testGroups": groups,
         }
-        out_path = args.out_dir / out_name
+        out_path = out_dir / out_name
         out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         case_count = sum(len(g["tests"]) for g in groups)
         manifest_outputs[out_name] = {
@@ -150,7 +177,7 @@ def main() -> int:
         "sourceSha256": EXPECTED_SOURCE_SHA256,
         "extractedFiles": manifest_outputs,
     }
-    manifest_path = args.out_dir / "manifest.json"
+    manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {manifest_path}")
     return 0
