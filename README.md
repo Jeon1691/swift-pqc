@@ -138,11 +138,14 @@ Measured via `PerformanceBenchmarkTests`:
 
 ## Documentation
 
+- [docs/interfaces.md](docs/interfaces.md) — Complete public Swift API reference (`MLKEM768`, `MLDSA65`, `KEM`, `SharedSecret`, `SwiftPQCError`) and Apple CryptoKit wire mapping
 - [UPSTREAM.md](UPSTREAM.md) — Pinned upstream commits (`leif-ibsen/SwiftKyber`, `SwiftDilithium`, `Digest`), verbatim SHA-256 checksums, and local patches
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Upstream MIT licenses and NIST ACVP attribution
 - [docs/security.md](docs/security.md) — Threat model, API security contracts, constant-time & memory limitations
 - [docs/testing.md](docs/testing.md) — NIST ACVP `v1.1.0.44`, Apple CryptoKit, OpenSSL 3.5+, and `xcodebuild` test commands
+- [docs/compiler-warnings.md](docs/compiler-warnings.md) — Compiler warning policy and `-warnings-as-errors` verification
 - [docs/builds.md](docs/builds.md) — Signed tags, verification keys, and clean-checkout SwiftPM checks
+- [docs/scorecard.md](docs/scorecard.md) · [docs/best-practices-assessment.md](docs/best-practices-assessment.md) · [docs/security-alerts.md](docs/security-alerts.md)
 - [SECURITY.md](SECURITY.md) · [GOVERNANCE.md](GOVERNANCE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## License

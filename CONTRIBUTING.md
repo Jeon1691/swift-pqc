@@ -39,7 +39,7 @@ Run the full local verification suite from the repository root:
 ```sh
 python3 scripts/check-source-headers.py
 python3 scripts/check-no-deps.py
-swift build -Xswiftc -strict-concurrency=complete
+swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 swift test -c release
 swift test
 (cd Examples/SwiftPQCConsumer && swift run -c release)
@@ -64,6 +64,7 @@ Apple CryptoKit interoperability, and OpenSSL 3.5+ cross-verification.
   upstream notices in `Sources/SwiftPQC/Upstream/`.
 - Record any change to `Sources/SwiftPQC/Upstream/` in [UPSTREAM.md](UPSTREAM.md)
   and keep upstream imports cleanly separated from local porting patches.
+- Keep compiler and strict-concurrency warnings at zero (`-warnings-as-errors` is enforced in CI; see [docs/compiler-warnings.md](docs/compiler-warnings.md)).
 - Add automated regression tests covering both valid and malformed/boundary
   inputs (never using real private keys or sensitive material).
 - Update `CHANGELOG.md` and documentation whenever public APIs, key formats, or
