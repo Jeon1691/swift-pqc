@@ -46,7 +46,7 @@ elimination of ARC/Copy-on-Write heap copies (see [docs/security.md](security.md
 | Boundary, constant-time, concurrency & redaction tests | `SecurityBoundaryTests.swift` (exhaustive division-free `Compress`, malformed keys/hints, concurrent stress, `<redacted>`) and `ConstantTimeArithmeticTests.swift` (bit-exact branch-free `Decompress`/`Decompose`/`Power2Round`/modular helpers) | All suites PASS; **93.4% measured line coverage** on `Sources/SwiftPQC/` (`>= 80%` CI gate) |
 | Dynamic fuzz testing | `Fuzz/Sources/SwiftPQCFuzz/FuzzTarget.swift` (`libFuzzer` on Linux `swift:6.0-noble` in `security.yml`) | Runs on every PR, `main` push, and weekly schedule; 0 crashes |
 | Static analysis (SAST) | GitHub CodeQL (`swift`, `python`, `actions`) + SonarQube Cloud (`sonar.yml`) + `-warnings-as-errors` + `swift format lint --strict` | 0 CodeQL alerts, 0 SonarQube issues (Quality Gate `OK`, Ratings `A/A/A`), 0 compiler warnings |
-| Defect regression tracking | [docs/regression-audit.md](regression-audit.md) | 100% (11/11) of fixed core porting/security defects backed by automated tests |
+| Defect regression tracking | [docs/regression-audit.md](regression-audit.md) | 100% (12/12) of fixed core porting/security defects backed by automated tests |
 | Repeatable build & hardening | `scripts/check-repeatable-build.sh` + [docs/hardening.md](hardening.md) | Bit-for-bit identical `SwiftPQC.o` & `libSwiftPQC.a` across independent source trees; PIE + NX + RELRO verified |
 
 ## 4. Residual Risks and Limitations

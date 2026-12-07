@@ -89,21 +89,27 @@ struct Dilithium: Sendable {
         return t < 0 ? t + m : t
     }
 
-    // `% Dilithium.Q` divides by a compile-time constant, which optimized (`-O`) builds
-    // lower to a multiply-high sequence (unoptimized `-Onone` builds keep a division); the
-    // sign correction is an explicit mask instead of a branch.
+    // x mod Q in [0, Q) for |x| < Q^2, without a division instruction in any build mode
+    // (`%` compiles to hardware division at `-Onone`). Exact Barrett reduction: shifting x by
+    // the multiple-of-Q bias makes it non-negative and below 2^47, and the full-width product
+    // with ceil(2^70 / Q) shifted right by 70 is exactly floor(u / Q) for every such u
+    // (Granlund-Montgomery: u * (M * Q - 2^70) < 2^47 * Q < 2^70). At `-Onone`
+    // `multipliedFullWidth` is an out-of-line standard-library call, a single 64x64->128
+    // multiply (`umulh` on arm64, `mul` on x86_64).
     static func modQ(_ x: Int) -> Int {
         assert(-(Dilithium.Q * Dilithium.Q) < x && x < Dilithium.Q * Dilithium.Q)
-        let t = x % Dilithium.Q
-        return t + (ConstantTime.signMask(t) & Dilithium.Q)
+        let u = UInt64(truncatingIfNeeded: x &+ Dilithium.barrettBias)
+        let quotient = u.multipliedFullWidth(by: Dilithium.barrettMultiplier).high
+            >> (Dilithium.barrettShift - UInt64.bitWidth)
+        return Int(truncatingIfNeeded: u &- quotient &* UInt64(Dilithium.Q))
     }
 
     // r mod± Q in [-(Q - 1) / 2, (Q - 1) / 2]. Used by `checkNorm` on secret-dependent
-    // values (r0, c*t0) during signing, so both corrections are sign masks, not branches.
+    // values (r0, c*t0) during signing, so the correction is a sign mask, not a branch.
+    // Division-free via `modQ` (t in [0, Q)), so only the upper correction can apply.
     static func modPMQ(_ r: Int) -> Int {
-        var t = r % Dilithium.Q
+        var t = Dilithium.modQ(r)
         t -= ConstantTime.signMask(Dilithium.Q2 - t) & Dilithium.Q
-        t += ConstantTime.signMask(t + Dilithium.Q2) & Dilithium.Q
         return t
     }
 
@@ -341,7 +347,10 @@ struct Dilithium: Sendable {
         assert(0 <= b && b < 16)
         let b_ = Int(b)
         if self.eta == 2 && b < 15 {
-            return 2 - b_ % 5
+            // b mod 5 without a division on the secret nibble: floor(b / 5) is exactly
+            // (205 * b) >> 10 for 0 <= b < 15 (as in the pq-crystals reference `rej_eta`).
+            let quotient = (b_ * Dilithium.halfByteDiv5Multiplier) >> Dilithium.halfByteDiv5Shift
+            return 2 - (b_ - quotient * 5)
         } else if self.eta == 4 && b < 9 {
             return 4 - b_
         } else {
@@ -636,7 +645,8 @@ struct Dilithium: Sendable {
 
     // [FIPS 204] - Algorithm 29
     func SampleInBall(_ rho: Bytes) -> DilithiumPolynomial {
-        assert(rho.count == self.lambda / 4)
+        // lambda / 4 bytes, as a shift so this routine stays division-free in Debug builds.
+        assert(rho.count == self.lambda >> 2)
         let xof = XOF(.XOF256, rho)
         let signs = xof.read(8)
         var sign = UInt(0)
@@ -654,7 +664,8 @@ struct Dilithium: Sendable {
                 }
             }
             c[i] = c[j]
-            c[j] = sign & 1 == 1 ? -1 : 1
+            // +1 or -1 from the sign bit without a branch.
+            c[j] = 1 - 2 * Int(sign & 1)
             sign >>= 1
         }
         return DilithiumPolynomial(c)
@@ -794,6 +805,18 @@ struct Dilithium: Sendable {
     /// Barrett-style multiplier and shift approximating division by (2 * gamma2) / 2^7 = 1488.
     static let decomposeQ88Multiplier = 11275
     static let decomposeQ88Shift = 24
+    /// Exact Barrett reduction constants for `modQ` (see its comment): Q^2 is a multiple of Q
+    /// that lifts every input |x| < Q^2 into [0, 2 * Q^2).
+    static let barrettBias = Dilithium.Q * Dilithium.Q
+    /// Lifted inputs are below 2 * Q^2 < 2^47.
+    static let barrettInputBits = 47
+    /// Input bits + bits of Q (23): the shift that makes the reciprocal exact.
+    static let barrettShift = barrettInputBits + (Int.bitWidth - Dilithium.Q.leadingZeroBitCount)
+    /// ceil(2^70 / Q); `ConstantTimeArithmeticTests` checks M * Q - 2^70 is in [0, Q).
+    static let barrettMultiplier: UInt64 = 140_875_044_847_699
+    /// floor(b / 5) == (b * 205) >> 10 for 0 <= b < 15 (pq-crystals `rej_eta`).
+    static let halfByteDiv5Multiplier = 205
+    static let halfByteDiv5Shift = 10
     /// Largest valid r1 (m - 1); the wrap-around value m maps back to 0 (FIPS 204 Algorithm 36).
     static let decomposeQ32MaxHigh = (Dilithium.Q - 1) / (2 * gamma2Q32) - 1
     static let decomposeQ88MaxHigh = (Dilithium.Q - 1) / (2 * gamma2Q88) - 1

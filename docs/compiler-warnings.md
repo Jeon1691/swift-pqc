@@ -15,11 +15,11 @@ across both macOS and Linux toolchains:
     -Xswiftc -strict-concurrency=complete \
     -Xswiftc -warnings-as-errors
   ```
-- **Swift 6 language mode + warnings-as-errors (`.github/workflows/security.yml`):**
+- **Swift 6 language mode + complete strict concurrency + warnings-as-errors, library and tests (`.github/workflows/security.yml`):**
   ```sh
-  swift build --only-use-versions-from-resolved-file \
-    --target SwiftPQC \
+  swift build --only-use-versions-from-resolved-file --build-tests \
     -Xswiftc -swift-version -Xswiftc 6 \
+    -Xswiftc -strict-concurrency=complete \
     -Xswiftc -warnings-as-errors
   ```
 - **Test targets (local verification):**

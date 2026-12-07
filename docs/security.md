@@ -64,9 +64,20 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   `w - c*s2`, so the old code leaked through `sdiv` latency and branches.
   Bit-exact equivalence is checked for every `r+ in 0..<q` and all three
   parameter sets. `modQ` and `modPMQ` (used by `checkNorm` on secret values)
-  correct signs with masks. Reductions modulo the constant `q` rely on the
-  optimizer turning `% q` into multiply-high arithmetic: unoptimized (`-Onone`,
-  Debug) builds still emit hardware division there, so ship Release builds.
+  use an exact Barrett reduction (a full-width multiply by ceil(2^70 / q) and a
+  shift) instead of `% q`, and `CoeffFromHalfByte` computes `b mod 5` with the
+  pq-crystals `(205 * b) >> 10` quotient, so these stay division-free in
+  unoptimized (`-Onone`, Debug) builds too; `Kyber.ByteEncode` and
+  `SampleInBall` take bits arithmetically instead of through `? :` branches.
+  `scripts/check-secret-arithmetic.py` fails CI if a listed secret-arithmetic
+  routine, or an ML-KEM / ML-DSA function it calls, contains a division or
+  remainder instruction or calls a standard-library division API. `-Onone` IR is
+  the authoritative check (every listed routine exists there); `-O` / `-Osize`
+  IR covers only the definitions that are not inlined. It checks division, not
+  branches: the branch-free bit extraction is covered by review and the
+  reference-equivalence tests. Debug builds still differ from Release in other
+  ways (no inlining, extra loads and stores, overflow and `assert` checks, and
+  the rejection-sampling branches FIPS 204 itself has), so ship Release builds.
   The remaining run-time divisions in the optimized arm64 build
   (`UseHint` in verification, byte decoding, `w1Encode` and SHA-3 padding) act
   only on public values or lengths.
@@ -120,6 +131,15 @@ To report a vulnerability privately, follow [SECURITY.md](../SECURITY.md).
   products, matrix-vector partial sums, and operands of chained expressions such
   as `(A * s1_hat).INTT()` before `+ s2`) are not individually wiped; they are
   short-lived but remain in freed heap memory until reused.
+- **Implicit-rejection flag:** ML-KEM decapsulation compares the ciphertext
+  with its re-encryption through `ConstantTime.equalMask` and chooses the shared
+  secret with a branch-free `ConstantTime.select`, so validity does not change
+  timing. FIPS 203 requires intermediate values such as this flag to be
+  destroyed (§3.3). Pure Swift cannot
+  scrub registers: the mask and its complement can remain in general-purpose or
+  SIMD registers (and register spills) after decapsulation returns, until later
+  code overwrites them. A register or core-dump disclosure taken right after
+  decapsulation could therefore reveal whether the ciphertext was valid.
 - **ARC & `Data` copies:** Copying secret material into `Foundation.Data` (for
   example via `.seedRepresentation`, `.expandedRepresentation`, or
   `.rawRepresentation`) creates caller-owned heap buffers outside `SecretBox`'s

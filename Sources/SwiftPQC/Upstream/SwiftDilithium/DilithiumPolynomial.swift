@@ -185,7 +185,8 @@ struct DilithiumPolynomial: Equatable, Sendable {
         p1 = p1 - p2
     }
 
-    // p * d
+    // p * d. Only used on public values (t1 * 2^d in verification), so `%` is acceptable here;
+    // secret arithmetic must stay division-free (see scripts/check-secret-arithmetic.py).
     static func *(_ p: DilithiumPolynomial, _ d: Int) -> DilithiumPolynomial {
         var x = DilithiumPolynomial()
         for i in 0 ..< p.coef.count {

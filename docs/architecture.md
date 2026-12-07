@@ -29,7 +29,7 @@ flowchart LR
 | `Sources/SwiftPQC/Upstream/Digest/` | `internal` SHA-3 / SHAKE / XOF | Ported from MIT `leif-ibsen/Digest` (`95ba89b4`, v1.13.0) minimal Keccak/SHA-3/SHAKE subset; zero external dependencies. |
 | `Sources/SwiftPQC/PrivacyInfo.xcprivacy` | Bundled Apple resource | Declares zero tracking and zero collected data. |
 | `Tests/SwiftPQCTests/` | Test target only | 195 official NIST ACVP `v1.1.0.44` vectors, boundary/concurrency tests, `#if canImport(CryptoKit)` Apple CryptoKit interop, and OpenSSL 3.5+ interop. |
-| `Fuzz/` | Standalone fuzz package | Independent SwiftPM manifest + `FuzzTarget.swift` (`LLVMFuzzerTestOneInput`); adds zero targets/dependencies to root `Package.swift`. |
+| `Fuzz/` | Standalone fuzz harness | `FuzzTarget.swift` (`LLVMFuzzerTestOneInput`) built directly with `swiftc` against the library sources (see `Fuzz/README.md`); no SwiftPM manifest, so it adds zero targets/dependencies to root `Package.swift`. |
 | `Examples/SwiftPQCConsumer/` | Standalone consumer smoke package | Verifies clean SwiftPM product import and round-trip execution. |
 
 ## Cryptographic Data Flows
