@@ -263,17 +263,18 @@ final class ConstantTimeArithmeticTests: XCTestCase {
         var rng = SplitMix64(seed: seed)
         for d in 1...12 {
             for _ in 0..<samplesPerWidth {
-                let F = (0..<256).map { _ in Int.random(in: 0..<(1 << d), using: &rng) }
+                let coefficients = (0..<256).map { _ in Int.random(in: 0..<(1 << d), using: &rng) }
                 var expected = Bytes(repeating: 0, count: d << 5)
                 var id = 0
                 for i in 0..<256 {
-                    for j in 0..<d where F[i] & (1 << j) != 0 {
+                    for j in 0..<d where coefficients[i] & (1 << j) != 0 {
                         expected[(id + j) >> 3] |= Byte(1) << ((id + j) & 0x7)
                     }
                     id += d
                 }
-                XCTAssertEqual(Kyber.ByteEncode(F, d), expected, "d \(d)")
-                XCTAssertEqual(Kyber.ByteDecode(expected, d), d == 12 ? F.map { Kyber.reduceModQ($0) } : F)
+                XCTAssertEqual(Kyber.ByteEncode(coefficients, d), expected, "d \(d)")
+                let decoded = d == 12 ? coefficients.map { Kyber.reduceModQ($0) } : coefficients
+                XCTAssertEqual(Kyber.ByteDecode(expected, d), decoded)
             }
         }
     }
